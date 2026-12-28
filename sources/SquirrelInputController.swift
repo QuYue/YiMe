@@ -37,6 +37,7 @@ final class SquirrelInputController: IMKInputController {
   private var expandedHighlightRow = 0
   private var expandedHighlightCol = 0
   private var expandedTotal = 0
+  private var expandedOffset = 0
   // for chord-typing
   private var chordKeyCodes: [UInt32] = .init(repeating: 0, count: SquirrelInputController.keyRollOver)
   private var chordModifiers: [UInt32] = .init(repeating: 0, count: SquirrelInputController.keyRollOver)
@@ -363,10 +364,11 @@ private extension SquirrelInputController {
     expandedHighlightRow = 0
     expandedHighlightCol = 0
     expandedTotal = 0
+    expandedOffset = 0
   }
 
   var canExpandCandidates: Bool {
-    guard schemaId == "double_pinyin_flypy" || schemaId == "rime_ice" else { return false }
+    guard schemaId == "double_pinyin_flypy" || schemaId == "rime_ice" || schemaId == "flypy" else { return false }
     guard let panel = NSApp.squirrelAppDelegate.panel else { return false }
     return panel.expandCandidateRows > 0 && panel.linear && !panel.vertical && menuAvailable && currentPageSize > 0
   }
@@ -409,8 +411,9 @@ private extension SquirrelInputController {
 
   func syncExpandedHighlight() {
     guard expanded else { return }
-    let index = (expandedTopRow + expandedHighlightRow) * expandedCols + expandedHighlightCol
-    if index >= 0 && index < expandedTotal {
+    let displayIndex = (expandedTopRow + expandedHighlightRow) * expandedCols + expandedHighlightCol
+    let index = displayIndex + expandedOffset
+    if displayIndex >= 0 && displayIndex < expandedTotal {
       _ = rimeAPI.highlight_candidate(session, index)
     }
   }
@@ -419,20 +422,25 @@ private extension SquirrelInputController {
     guard canExpandCandidates, currentPageSize > 0 else { return false }
     let all = collectAllCandidates()
     guard !all.isEmpty else { return false }
+    // flypy「字」模式在第一页隐藏首候选（inline 已显示首候选交给用户）
+    let skipFirst = schemaId == "flypy"
+      && (NSApp.squirrelAppDelegate.panel?.skipFirstCandidate ?? false)
+      && !inlineCode
+      && currentPage == 0
+    let offset = skipFirst ? 1 : 0
+    let displayTotal = all.count - offset
+    guard displayTotal > 0 else { return false }
     expandedRows = max(1, NSApp.squirrelAppDelegate.panel?.expandCandidateRows ?? 0)
     expandedCols = currentPageSize
     expandedAnchorRow = currentPage
     expandedTopRow = currentPage
     expandedHighlightRow = 0
-    expandedHighlightCol = currentHighlightedIndex
+    expandedHighlightCol = max(0, currentHighlightedIndex - offset)
+    expandedOffset = offset
     expanded = true
     // 预先读取总数用于滚动边界；候选列表来自 librime 全局候选表
-    expandedTotal = all.count
+    expandedTotal = displayTotal
     clampExpandedHighlight()
-    if expandedTotal == 0 {
-      resetExpanded()
-      return false
-    }
     return true
   }
 
@@ -485,10 +493,11 @@ private extension SquirrelInputController {
   }
 
   func selectExpandedColumn(_ digit: Int) -> Bool {
-    let index = (expandedTopRow + expandedHighlightRow) * expandedCols + (digit - 1)
-    guard digit >= 1, digit <= expandedCols, index >= 0, index < expandedTotal else {
+    let displayIndex = (expandedTopRow + expandedHighlightRow) * expandedCols + (digit - 1)
+    guard digit >= 1, digit <= expandedCols, displayIndex >= 0, displayIndex < expandedTotal else {
       return true
     }
+    let index = displayIndex + expandedOffset
     resetExpanded()
     let success = rimeAPI.select_candidate(session, index)
     if success {
@@ -665,7 +674,11 @@ private extension SquirrelInputController {
     }
 
     // 每次刷新都按当前选项计算：「字/码」是 Rime 方案菜单里的 switch（flypy 专有）
-    inlineCode = schemaId == "flypy" && rimeAPI.get_option(session, "inline_code")
+    // flypy 使用 ` 补全码/万能键时：即使处于「字」模式也临时按「码」模式处理
+    // （编码行内、不隐藏首候选、候选窗正常）
+    let rawInput = rimeAPI.get_input(session).map { String(cString: $0) } ?? ""
+    let auxCodeMode = schemaId == "flypy" && rawInput.contains("`")
+    inlineCode = schemaId == "flypy" && (rimeAPI.get_option(session, "inline_code") || auxCodeMode)
     if let panel = NSApp.squirrelAppDelegate.panel {
       inlinePreedit = ((panel.inlinePreedit || inlineCode) && !rimeAPI.get_option(session, "no_inline")) || rimeAPI.get_option(session, "inline")
       inlineCandidate = panel.inlineCandidate && !inlineCode && !rimeAPI.get_option(session, "no_inline")
@@ -791,10 +804,11 @@ private extension SquirrelInputController {
       var showedExpanded = false
       if expanded {
         let all = collectAllCandidates()
-        if all.isEmpty {
+        if all.isEmpty || all.count <= expandedOffset {
           resetExpanded()
         } else {
-          expandedTotal = all.count
+          let displayAll = Array(all.dropFirst(expandedOffset))
+          expandedTotal = displayAll.count
           let totalRows = expandedTotalRows()
           expandedAnchorRow = min(expandedAnchorRow, max(0, totalRows - 1))
           let maxTop = max(expandedAnchorRow, totalRows - expandedRows)
@@ -811,7 +825,7 @@ private extension SquirrelInputController {
             gridComments.reserveCapacity(visibleCount)
             gridLabels.reserveCapacity(visibleCount)
             for i in 0..<visibleCount {
-              let item = all[startIndex + i]
+              let item = displayAll[startIndex + i]
               gridCandidates.append(item.text)
               gridComments.append(item.comment)
               let row = i / expandedCols
@@ -821,7 +835,7 @@ private extension SquirrelInputController {
             let localIndex = expandedHighlightRow * expandedCols + expandedHighlightCol
             showPanel(preedit: inlinePreedit ? "" : preedit, selRange: selRange, caretPos: caretPos.utf16Offset(in: preedit),
                       candidates: gridCandidates, comments: gridComments, labels: gridLabels, highlighted: localIndex,
-                      page: 0, lastPage: true, candidateOffset: startIndex,
+                      page: 0, lastPage: true, candidateOffset: startIndex + expandedOffset,
                       gridCols: expandedCols, gridHighlightRow: expandedHighlightRow)
             showedExpanded = true
           }
