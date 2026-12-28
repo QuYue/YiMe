@@ -16,6 +16,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
   var config: SquirrelConfig?
   var panel: SquirrelPanel?
   var enableNotifications = false
+  var styleNeedsReload = false
 
   func applicationWillFinishLaunching(_ notification: Notification) {
     panel = SquirrelPanel(position: .zero)
@@ -34,6 +35,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     self.shutdownRime()
     self.startRime(fullCheck: true)
     self.loadSettings()
+    self.styleNeedsReload = true
   }
 
   func syncUserData() {

@@ -21,6 +21,9 @@ final class SquirrelInputController: IMKInputController {
   private var schemaId: String = ""
   private var inlinePreedit = false
   private var inlineCandidate = false
+  private var inlineCode = false
+  private var skipFirstCandidateActive = false
+  private var skipFirstCandidateCount = 0
   // for chord-typing
   private var chordKeyCodes: [UInt32] = .init(repeating: 0, count: SquirrelInputController.keyRollOver)
   private var chordModifiers: [UInt32] = .init(repeating: 0, count: SquirrelInputController.keyRollOver)
@@ -108,13 +111,24 @@ final class SquirrelInputController: IMKInputController {
 
       // translate osx keyevents to rime keyevents
       if let char = keyChars?.first {
-        let rimeKeycode = SquirrelKeycode.osxKeycodeToRime(keycode: keyCode, keychar: char,
-                                                           shift: modifiers.contains(.shift),
-                                                           caps: modifiers.contains(.capsLock))
-        if rimeKeycode != 0 {
-          let rimeModifiers = SquirrelKeycode.osxModifiersToRime(modifiers: modifiers)
-          handled = processKey(rimeKeycode, modifiers: rimeModifiers)
+        if skipFirstCandidateActive, let ascii = char.asciiValue, (49...57).contains(ascii) {
+          // 隐藏首项后候选重新从 1 编号：数字键选中显示的第 n 项（原始索引 n）
+          let digit = Int(ascii) - 48
+          if digit >= 1 && digit <= skipFirstCandidateCount {
+            handled = selectCandidate(digit)
+          } else {
+            handled = true
+          }
           rimeUpdate()
+        } else {
+          let rimeKeycode = SquirrelKeycode.osxKeycodeToRime(keycode: keyCode, keychar: char,
+                                                             shift: modifiers.contains(.shift),
+                                                             caps: modifiers.contains(.capsLock))
+          if rimeKeycode != 0 {
+            let rimeModifiers = SquirrelKeycode.osxModifiersToRime(modifiers: modifiers)
+            handled = processKey(rimeKeycode, modifiers: rimeModifiers)
+            rimeUpdate()
+          }
         }
       }
 
@@ -199,6 +213,8 @@ final class SquirrelInputController: IMKInputController {
   }
 
   override func hidePalettes() {
+    skipFirstCandidateActive = false
+    skipFirstCandidateCount = 0
     NSApp.squirrelAppDelegate.panel?.hide()
     super.hidePalettes()
   }
@@ -421,6 +437,11 @@ private extension SquirrelInputController {
     // print("[DEBUG] rimeUpdate")
     rimeConsumeCommittedText()
 
+    if NSApp.squirrelAppDelegate.styleNeedsReload {
+      schemaId = ""
+      NSApp.squirrelAppDelegate.styleNeedsReload = false
+    }
+
     var status = RimeStatus_stdbool.rimeStructInit()
     if rimeAPI.get_status(session, &status) {
       // enable schema specific ui style
@@ -428,15 +449,17 @@ private extension SquirrelInputController {
       if let schema_id = status.schema_id, schemaId == "" || schemaId != String(cString: schema_id) {
         schemaId = String(cString: schema_id)
         NSApp.squirrelAppDelegate.loadSettings(for: schemaId)
-        // inline preedit
-        if let panel = NSApp.squirrelAppDelegate.panel {
-          inlinePreedit = (panel.inlinePreedit && !rimeAPI.get_option(session, "no_inline")) || rimeAPI.get_option(session, "inline")
-          inlineCandidate = panel.inlineCandidate && !rimeAPI.get_option(session, "no_inline")
-          // if not inline, embed soft cursor in preedit string
-          rimeAPI.set_option(session, "soft_cursor", !inlinePreedit)
-        }
       }
       _ = rimeAPI.free_status(&status)
+    }
+
+    // 每次刷新都按当前选项计算：「字/码」是 Rime 方案菜单里的 switch（flypy 专有）
+    inlineCode = schemaId == "flypy" && rimeAPI.get_option(session, "inline_code")
+    if let panel = NSApp.squirrelAppDelegate.panel {
+      inlinePreedit = ((panel.inlinePreedit || inlineCode) && !rimeAPI.get_option(session, "no_inline")) || rimeAPI.get_option(session, "inline")
+      inlineCandidate = panel.inlineCandidate && !inlineCode && !rimeAPI.get_option(session, "no_inline")
+      // if not inline, embed soft cursor in preedit string
+      rimeAPI.set_option(session, "soft_cursor", !inlinePreedit)
     }
 
     var ctx = RimeContext_stdbool.rimeStructInit()
@@ -527,10 +550,29 @@ private extension SquirrelInputController {
       let page = Int(ctx.menu.page_no)
       let lastPage = ctx.menu.is_last_page
 
+      var highlighted = Int(ctx.menu.highlighted_candidate_index)
+      var candidateOffset = 0
+      let skip = schemaId == "flypy"
+        && (NSApp.squirrelAppDelegate.panel?.skipFirstCandidate ?? false)
+        && !inlineCode
+        && page == 0
+        && !candidates.isEmpty
+      if skip {
+        candidates.removeFirst()
+        comments.removeFirst()
+        // 隐藏首项后重新从 1 编号
+        labels = candidates.indices.map { "\($0 + 1)" }
+        // 0 表示高亮了被隐藏的首项 → 显示第一项；-1 保持无高亮
+        highlighted = highlighted > 0 ? highlighted - 1 : highlighted
+        candidateOffset = 1
+      }
+      skipFirstCandidateActive = skip
+      skipFirstCandidateCount = candidates.count
+
       let selRange = NSRange(location: start.utf16Offset(in: preedit), length: preedit.utf16.distance(from: start, to: end))
       showPanel(preedit: inlinePreedit ? "" : preedit, selRange: selRange, caretPos: caretPos.utf16Offset(in: preedit),
-                candidates: candidates, comments: comments, labels: labels, highlighted: Int(ctx.menu.highlighted_candidate_index),
-                page: page, lastPage: lastPage)
+                candidates: candidates, comments: comments, labels: labels, highlighted: highlighted,
+                page: page, lastPage: lastPage, candidateOffset: candidateOffset)
       _ = rimeAPI.free_context(&ctx)
     } else {
       hidePalettes()
@@ -570,7 +612,7 @@ private extension SquirrelInputController {
   }
 
   // swiftlint:disable:next function_parameter_count
-  func showPanel(preedit: String, selRange: NSRange, caretPos: Int, candidates: [String], comments: [String], labels: [String], highlighted: Int, page: Int, lastPage: Bool) {
+  func showPanel(preedit: String, selRange: NSRange, caretPos: Int, candidates: [String], comments: [String], labels: [String], highlighted: Int, page: Int, lastPage: Bool, candidateOffset: Int) {
     // print("[DEBUG] showPanelWithPreedit:...:")
     guard let client = client else { return }
     var inputPos = NSRect()
@@ -579,7 +621,7 @@ private extension SquirrelInputController {
       panel.position = inputPos
       panel.inputController = self
       panel.update(preedit: preedit, selRange: selRange, caretPos: caretPos, candidates: candidates, comments: comments, labels: labels,
-                   highlighted: highlighted, page: page, lastPage: lastPage, update: true)
+                   highlighted: highlighted, page: page, lastPage: lastPage, update: true, candidateOffset: candidateOffset)
     }
   }
 }

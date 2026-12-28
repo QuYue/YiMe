@@ -32,6 +32,7 @@ final class SquirrelPanel: NSPanel {
   private var page: Int = 0
   private var lastPage: Bool = true
   private var pagingUp: Bool?
+  private var candidateOffset: Int = 0
 
   init(position: NSRect) {
     self.position = position
@@ -66,6 +67,9 @@ final class SquirrelPanel: NSPanel {
   var inlineCandidate: Bool {
     view.currentTheme.inlineCandidate
   }
+  var skipFirstCandidate: Bool {
+    view.currentTheme.skipFirstCandidate
+  }
 
   // swiftlint:disable:next cyclomatic_complexity
   override func sendEvent(_ event: NSEvent) {
@@ -96,7 +100,7 @@ final class SquirrelPanel: NSPanel {
         }
       }
       if let index, index == self.index && index >= 0 && index < candidates.count {
-        _ = inputController?.selectCandidate(index)
+        _ = inputController?.selectCandidate(index + candidateOffset)
       }
     case .mouseEntered:
       acceptsMouseMovedEvents = true
@@ -156,7 +160,7 @@ final class SquirrelPanel: NSPanel {
 
   // Main function to add attributes to text output from librime
   // swiftlint:disable:next cyclomatic_complexity function_parameter_count
-  func update(preedit: String, selRange: NSRange, caretPos: Int, candidates: [String], comments: [String], labels: [String], highlighted index: Int, page: Int, lastPage: Bool, update: Bool) {
+  func update(preedit: String, selRange: NSRange, caretPos: Int, candidates: [String], comments: [String], labels: [String], highlighted index: Int, page: Int, lastPage: Bool, update: Bool, candidateOffset: Int = 0) {
     if update {
       self.preedit = preedit
       self.selRange = selRange
@@ -167,6 +171,7 @@ final class SquirrelPanel: NSPanel {
       self.index = index
       self.page = page
       self.lastPage = lastPage
+      self.candidateOffset = candidateOffset
     }
     cursorIndex = index
 

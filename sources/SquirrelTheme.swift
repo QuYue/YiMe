@@ -65,6 +65,7 @@ final class SquirrelTheme {
   private(set) var vertical = false
   private(set) var inlinePreedit = false
   private(set) var inlineCandidate = false
+  private(set) var skipFirstCandidate = false
   private(set) var showPaging = false
 
   private var fonts = [NSFont]()
@@ -196,6 +197,7 @@ final class SquirrelTheme {
     vertical ?= config.getString("style/text_orientation").map { $0 == "vertical" }
     inlinePreedit ?= config.getBool("style/inline_preedit")
     inlineCandidate ?= config.getBool("style/inline_candidate")
+    skipFirstCandidate ?= config.getBool("style/skip_first_candidate")
     translucency ?= config.getBool("style/translucency")
     mutualExclusive ?= config.getBool("style/mutual_exclusive")
     memorizeSize ?= config.getBool("style/memorize_size")
