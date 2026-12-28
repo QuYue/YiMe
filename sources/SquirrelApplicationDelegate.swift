@@ -17,6 +17,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
   var panel: SquirrelPanel?
   var enableNotifications = false
   var styleNeedsReload = false
+  private var lexiconUpdateProcess: Process?
 
   func applicationWillFinishLaunching(_ notification: Notification) {
     panel = SquirrelPanel(position: .zero)
@@ -41,6 +42,62 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
   func syncUserData() {
     print("Sync user data")
     _ = rimeAPI.sync_user_data()
+  }
+
+  func updateLexicon() {
+    if let process = lexiconUpdateProcess, process.isRunning {
+      Self.showMessage(msgText: NSLocalizedString("Lexicon update is already running.", comment: "Lexicon update"))
+      return
+    }
+    let scriptURL = SquirrelApp.userDir.appendingPathComponent("scripts/update-rime-ice.sh")
+    guard FileManager.default.fileExists(atPath: scriptURL.path) else {
+      Self.showMessage(msgText: String(format: NSLocalizedString("Update script not found: %@", comment: "Lexicon update"), scriptURL.path))
+      return
+    }
+    NSApp.activate(ignoringOtherApps: true)
+    let alert = NSAlert()
+    alert.messageText = NSLocalizedString("Update Lexicon", comment: "Lexicon update alert")
+    alert.informativeText = NSLocalizedString("Download the latest rime_ice dictionaries from the NJU mirror and update the dictionaries shared by Xiaohe double pinyin and Rime Ice? Existing dictionaries are backed up first. Custom configs, flypy schemas and other files are not changed.", comment: "Lexicon update alert")
+    alert.addButton(withTitle: NSLocalizedString("Update", comment: "Lexicon update button"))
+    alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Lexicon update button"))
+    guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+    let logURL = SquirrelApp.logDir.appendingPathComponent("update-rime-ice.log")
+    do {
+      try FileManager.default.createDirectory(at: SquirrelApp.logDir, withIntermediateDirectories: true)
+      if !FileManager.default.fileExists(atPath: logURL.path) {
+        FileManager.default.createFile(atPath: logURL.path, contents: nil)
+      }
+      let logHandle = try FileHandle(forWritingTo: logURL)
+      try logHandle.truncate(atOffset: 0)
+      try logHandle.write(contentsOf: Data("[\(Date())] update lexicon started\n".utf8))
+      let process = Process()
+      process.executableURL = URL(fileURLWithPath: "/bin/bash")
+      process.arguments = [scriptURL.path, "--apply"]
+      var environment = ProcessInfo.processInfo.environment
+      environment["RIME_DIR"] = SquirrelApp.userDir.path
+      process.environment = environment
+      process.standardOutput = logHandle
+      process.standardError = logHandle
+      process.terminationHandler = { [weak self] proc in
+        try? logHandle.close()
+        DispatchQueue.main.async {
+          self?.lexiconUpdateProcess = nil
+          if proc.terminationStatus == 0 {
+            Self.showMessage(msgText: NSLocalizedString("Lexicon updated. Redeploying...", comment: "Lexicon update"))
+            self?.deploy()
+          } else {
+            Self.showMessage(msgText: NSLocalizedString("Lexicon update failed. Check Logs... (update-rime-ice.log).", comment: "Lexicon update"))
+          }
+        }
+      }
+      lexiconUpdateProcess = process
+      Self.showMessage(msgText: NSLocalizedString("Updating dictionaries...", comment: "Lexicon update"))
+      try process.run()
+    } catch {
+      lexiconUpdateProcess = nil
+      Self.showMessage(msgText: "\(NSLocalizedString("Lexicon update failed. Check Logs... (update-rime-ice.log).", comment: "Lexicon update")) \(error.localizedDescription)")
+    }
   }
 
   func openLogFolder() {

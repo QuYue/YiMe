@@ -301,6 +301,8 @@ final class SquirrelInputController: IMKInputController {
     let deploy = NSMenuItem(title: NSLocalizedString("Deploy", comment: "Menu item"), action: #selector(deploy), keyEquivalent: "`")
     deploy.target = self
     deploy.keyEquivalentModifierMask = [.control, .option]
+    let updateLexicon = NSMenuItem(title: NSLocalizedString("Update Lexicon...", comment: "Menu item"), action: #selector(updateLexicon), keyEquivalent: "")
+    updateLexicon.target = self
     let sync = NSMenuItem(title: NSLocalizedString("Sync user data", comment: "Menu item"), action: #selector(syncUserData), keyEquivalent: "")
     sync.target = self
     let logDir = NSMenuItem(title: NSLocalizedString("Logs...", comment: "Menu item"), action: #selector(openLogFolder), keyEquivalent: "")
@@ -312,6 +314,7 @@ final class SquirrelInputController: IMKInputController {
 
     let menu = NSMenu()
     menu.addItem(deploy)
+    menu.addItem(updateLexicon)
     menu.addItem(sync)
     menu.addItem(logDir)
     menu.addItem(setting)
@@ -322,6 +325,10 @@ final class SquirrelInputController: IMKInputController {
 
   @objc func deploy() {
     NSApp.squirrelAppDelegate.deploy()
+  }
+
+  @objc func updateLexicon() {
+    NSApp.squirrelAppDelegate.updateLexicon()
   }
 
   @objc func syncUserData() {

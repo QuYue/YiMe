@@ -241,6 +241,176 @@
           }
         }
       }
+    },
+    "Update Lexicon...": {
+      "comment": "Menu item",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新词库…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新詞庫…"
+          }
+        }
+      }
+    },
+    "Update Lexicon": {
+      "comment": "Lexicon update alert title",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新词库"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新詞庫"
+          }
+        }
+      }
+    },
+    "Download the latest rime_ice dictionaries from the NJU mirror and update the dictionaries shared by Xiaohe double pinyin and Rime Ice? Existing dictionaries are backed up first. Custom configs, flypy schemas and other files are not changed.": {
+      "comment": "Lexicon update alert",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从南京大学镜像下载最新的雾凇词库，更新「小鹤双拼」和「雾凇拼音」共用的词库？\n\n更新前会自动备份当前词库；不会改动自定义配置、小鹤音形方案、用户词库和其他文件。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "從南京大學鏡像下載最新的霧凇詞庫，更新「小鶴雙拼」和「霧凇拼音」共用的詞庫？\n\n更新前會自動備份目前詞庫；不會改動自訂設定、小鶴音形方案、使用者詞庫和其他檔案。"
+          }
+        }
+      }
+    },
+    "Update": {
+      "comment": "Lexicon update button",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "comment": "Lexicon update button",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "Lexicon update is already running.": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词库更新正在进行中。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詞庫更新正在進行中。"
+          }
+        }
+      }
+    },
+    "Update script not found: %@": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到词库更新脚本：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到詞庫更新腳本：%@"
+          }
+        }
+      }
+    },
+    "Lexicon updated. Redeploying...": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词库已更新，正在重新部署…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詞庫已更新，正在重新部署…"
+          }
+        }
+      }
+    },
+    "Lexicon update failed. Check Logs... (update-rime-ice.log).": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词库更新失败，请查看「日志...」中的 update-rime-ice.log。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詞庫更新失敗，請查看「日誌...」中的 update-rime-ice.log。"
+          }
+        }
+      }
+    },
+    "Updating dictionaries...": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载并更新词库…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下載並更新詞庫…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
