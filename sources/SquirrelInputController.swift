@@ -24,6 +24,19 @@ final class SquirrelInputController: IMKInputController {
   private var inlineCode = false
   private var skipFirstCandidateActive = false
   private var skipFirstCandidateCount = 0
+  // 展开候选框（仅 double_pinyin_flypy / rime_ice）
+  private var menuAvailable = false
+  private var currentPage = 0
+  private var currentPageSize = 0
+  private var currentHighlightedIndex = 0
+  private var expanded = false
+  private var expandedRows = 0
+  private var expandedCols = 0
+  private var expandedAnchorRow = 0
+  private var expandedTopRow = 0
+  private var expandedHighlightRow = 0
+  private var expandedHighlightCol = 0
+  private var expandedTotal = 0
   // for chord-typing
   private var chordKeyCodes: [UInt32] = .init(repeating: 0, count: SquirrelInputController.keyRollOver)
   private var chordModifiers: [UInt32] = .init(repeating: 0, count: SquirrelInputController.keyRollOver)
@@ -109,6 +122,35 @@ final class SquirrelInputController: IMKInputController {
       }
       // print("[DEBUG] KEYDOWN client: \(sender ?? "nil"), modifiers: \(modifiers), keyCode: \(keyCode), keyChars: [\(keyChars ?? "empty")]")
 
+      // 展开候选框：仅双拼/全拼开启时接管 ↑/↓
+      let arrowModifiers = modifiers.isDisjoint(with: [.command, .option, .control])
+      if arrowModifiers && (keyCode == 125 || keyCode == 126) {
+        let isDown = keyCode == 125
+        if expanded {
+          moveExpandedSelection(down: isDown)
+          rimeUpdate()
+          return true
+        } else if isDown && canExpandCandidates && beginExpanded() {
+          rimeUpdate()
+          return true
+        }
+      }
+      // 展开候选框：←/→ 在同一行内左右移动高亮列
+      if arrowModifiers && (keyCode == 123 || keyCode == 124) && expanded {
+        moveExpandedColumn(right: keyCode == 124)
+        rimeUpdate()
+        return true
+      }
+
+      // 展开候选框：数字键 1..cols 选高亮行对应列
+      if expanded, let char = keyChars?.first, let ascii = char.asciiValue, (49...57).contains(ascii) {
+        let digit = Int(ascii) - 48
+        if digit >= 1 && digit <= expandedCols {
+          _ = selectExpandedColumn(digit)
+          return true
+        }
+      }
+
       // translate osx keyevents to rime keyevents
       if let char = keyChars?.first {
         if skipFirstCandidateActive, let ascii = char.asciiValue, (49...57).contains(ascii) {
@@ -127,6 +169,9 @@ final class SquirrelInputController: IMKInputController {
           if rimeKeycode != 0 {
             let rimeModifiers = SquirrelKeycode.osxModifiersToRime(modifiers: modifiers)
             handled = processKey(rimeKeycode, modifiers: rimeModifiers)
+            if expanded {
+              resetExpanded()
+            }
             rimeUpdate()
           }
         }
@@ -140,7 +185,13 @@ final class SquirrelInputController: IMKInputController {
   }
 
   func selectCandidate(_ index: Int) -> Bool {
-    let success = rimeAPI.select_candidate_on_current_page(session, index)
+    let success: Bool
+    if expanded {
+      resetExpanded()
+      success = rimeAPI.select_candidate(session, index)
+    } else {
+      success = rimeAPI.select_candidate_on_current_page(session, index)
+    }
     if success {
       rimeUpdate()
     }
@@ -149,6 +200,9 @@ final class SquirrelInputController: IMKInputController {
 
   // swiftlint:disable:next identifier_name
   func page(up: Bool) -> Bool {
+    if expanded {
+      resetExpanded()
+    }
     var handled = false
     handled = rimeAPI.change_page(session, up)
     if handled {
@@ -215,6 +269,8 @@ final class SquirrelInputController: IMKInputController {
   override func hidePalettes() {
     skipFirstCandidateActive = false
     skipFirstCandidateCount = 0
+    resetExpanded()
+    menuAvailable = false
     NSApp.squirrelAppDelegate.panel?.hide()
     super.hidePalettes()
   }
@@ -291,6 +347,149 @@ final class SquirrelInputController: IMKInputController {
 
 private extension SquirrelInputController {
 
+  func resetExpanded() {
+    expanded = false
+    expandedRows = 0
+    expandedCols = 0
+    expandedAnchorRow = 0
+    expandedTopRow = 0
+    expandedHighlightRow = 0
+    expandedHighlightCol = 0
+    expandedTotal = 0
+  }
+
+  var canExpandCandidates: Bool {
+    guard schemaId == "double_pinyin_flypy" || schemaId == "rime_ice" else { return false }
+    guard let panel = NSApp.squirrelAppDelegate.panel else { return false }
+    return panel.expandCandidateRows > 0 && panel.linear && !panel.vertical && menuAvailable && currentPageSize > 0
+  }
+
+  func collectAllCandidates() -> [(text: String, comment: String)] {
+    var result: [(text: String, comment: String)] = []
+    var iterator = RimeCandidateListIterator()
+    if rimeAPI.candidate_list_begin(session, &iterator) {
+      while rimeAPI.candidate_list_next(&iterator) {
+        let text = iterator.candidate.text.map { String(cString: $0) } ?? ""
+        let comment = iterator.candidate.comment.map { String(cString: $0) } ?? ""
+        result.append((text, comment))
+      }
+      rimeAPI.candidate_list_end(&iterator)
+    }
+    return result
+  }
+
+  func expandedTotalRows() -> Int {
+    guard expandedCols > 0 else { return 0 }
+    return (expandedTotal + expandedCols - 1) / expandedCols
+  }
+
+  func expandedVisibleRows() -> Int {
+    guard expandedCols > 0 else { return 0 }
+    return max(0, min(expandedRows, expandedTotalRows() - expandedTopRow))
+  }
+
+  func clampExpandedHighlight() {
+    guard expandedCols > 0, expandedTotal > 0 else { return }
+    let rows = expandedVisibleRows()
+    guard rows > 0 else { return }
+    expandedHighlightRow = min(max(0, expandedHighlightRow), rows - 1)
+    let rowStart = (expandedTopRow + expandedHighlightRow) * expandedCols
+    let remaining = expandedTotal - rowStart
+    if remaining > 0 {
+      expandedHighlightCol = min(max(0, expandedHighlightCol), min(expandedCols, remaining) - 1)
+    }
+  }
+
+  func syncExpandedHighlight() {
+    guard expanded else { return }
+    let index = (expandedTopRow + expandedHighlightRow) * expandedCols + expandedHighlightCol
+    if index >= 0 && index < expandedTotal {
+      _ = rimeAPI.highlight_candidate(session, index)
+    }
+  }
+
+  func beginExpanded() -> Bool {
+    guard canExpandCandidates, currentPageSize > 0 else { return false }
+    let all = collectAllCandidates()
+    guard !all.isEmpty else { return false }
+    expandedRows = max(1, NSApp.squirrelAppDelegate.panel?.expandCandidateRows ?? 0)
+    expandedCols = currentPageSize
+    expandedAnchorRow = currentPage
+    expandedTopRow = currentPage
+    expandedHighlightRow = 0
+    expandedHighlightCol = currentHighlightedIndex
+    expanded = true
+    // 预先读取总数用于滚动边界；候选列表来自 librime 全局候选表
+    expandedTotal = all.count
+    clampExpandedHighlight()
+    if expandedTotal == 0 {
+      resetExpanded()
+      return false
+    }
+    return true
+  }
+
+  func moveExpandedSelection(down: Bool) {
+    guard expanded else { return }
+    let totalRows = expandedTotalRows()
+    let visibleRows = expandedVisibleRows()
+    if down {
+      if expandedHighlightRow < visibleRows - 1 {
+        expandedHighlightRow += 1
+        clampExpandedHighlight()
+        syncExpandedHighlight()
+      } else if expandedTopRow + expandedRows < totalRows {
+        expandedTopRow += 1
+        expandedHighlightRow = expandedRows - 1
+        clampExpandedHighlight()
+        syncExpandedHighlight()
+      }
+    } else {
+      if expandedHighlightRow > 0 {
+        expandedHighlightRow -= 1
+        clampExpandedHighlight()
+        syncExpandedHighlight()
+      } else if expandedTopRow > expandedAnchorRow {
+        expandedTopRow -= 1
+        expandedHighlightRow = 0
+        clampExpandedHighlight()
+        syncExpandedHighlight()
+      } else {
+        resetExpanded()
+      }
+    }
+  }
+
+  func moveExpandedColumn(right: Bool) {
+    guard expanded, expandedCols > 0 else { return }
+    let rowStart = (expandedTopRow + expandedHighlightRow) * expandedCols
+    let remaining = expandedTotal - rowStart
+    let colsInRow = min(expandedCols, max(0, remaining))
+    guard colsInRow > 0 else { return }
+    if right {
+      if expandedHighlightCol < colsInRow - 1 {
+        expandedHighlightCol += 1
+        syncExpandedHighlight()
+      }
+    } else if expandedHighlightCol > 0 {
+      expandedHighlightCol -= 1
+      syncExpandedHighlight()
+    }
+  }
+
+  func selectExpandedColumn(_ digit: Int) -> Bool {
+    let index = (expandedTopRow + expandedHighlightRow) * expandedCols + (digit - 1)
+    guard digit >= 1, digit <= expandedCols, index >= 0, index < expandedTotal else {
+      return true
+    }
+    resetExpanded()
+    let success = rimeAPI.select_candidate(session, index)
+    if success {
+      rimeUpdate()
+    }
+    return true
+  }
+
   func onChordTimer(_: Timer) {
     // chord release triggered by timer
     var processedKeys = false
@@ -351,6 +550,8 @@ private extension SquirrelInputController {
     currentApp = app
     session = rimeAPI.create_session()
     schemaId = ""
+    resetExpanded()
+    menuAvailable = false
 
     if session != 0 {
       updateAppOptions()
@@ -447,6 +648,9 @@ private extension SquirrelInputController {
       // enable schema specific ui style
       // swiftlint:disable:next identifier_name
       if let schema_id = status.schema_id, schemaId == "" || schemaId != String(cString: schema_id) {
+        if expanded {
+          resetExpanded()
+        }
         schemaId = String(cString: schema_id)
         NSApp.squirrelAppDelegate.loadSettings(for: schemaId)
       }
@@ -464,6 +668,13 @@ private extension SquirrelInputController {
 
     var ctx = RimeContext_stdbool.rimeStructInit()
     if rimeAPI.get_context(session, &ctx) {
+      menuAvailable = ctx.menu.num_candidates > 0
+      currentPage = Int(ctx.menu.page_no)
+      currentPageSize = Int(ctx.menu.page_size)
+      currentHighlightedIndex = Int(ctx.menu.highlighted_candidate_index)
+      if !menuAvailable && expanded {
+        resetExpanded()
+      }
       // update preedit text
       let preedit = ctx.composition.preedit.map({ String(cString: $0) }) ?? ""
 
@@ -570,11 +781,54 @@ private extension SquirrelInputController {
       skipFirstCandidateCount = candidates.count
 
       let selRange = NSRange(location: start.utf16Offset(in: preedit), length: preedit.utf16.distance(from: start, to: end))
-      showPanel(preedit: inlinePreedit ? "" : preedit, selRange: selRange, caretPos: caretPos.utf16Offset(in: preedit),
-                candidates: candidates, comments: comments, labels: labels, highlighted: highlighted,
-                page: page, lastPage: lastPage, candidateOffset: candidateOffset)
+      var showedExpanded = false
+      if expanded {
+        let all = collectAllCandidates()
+        if all.isEmpty {
+          resetExpanded()
+        } else {
+          expandedTotal = all.count
+          let totalRows = expandedTotalRows()
+          expandedAnchorRow = min(expandedAnchorRow, max(0, totalRows - 1))
+          let maxTop = max(expandedAnchorRow, totalRows - expandedRows)
+          expandedTopRow = min(max(expandedAnchorRow, expandedTopRow), maxTop)
+          clampExpandedHighlight()
+          let startIndex = expandedTopRow * expandedCols
+          let available = max(0, expandedTotal - startIndex)
+          let visibleCount = min(expandedRows * expandedCols, available)
+          if visibleCount > 0 {
+            var gridCandidates = [String]()
+            var gridComments = [String]()
+            var gridLabels = [String]()
+            gridCandidates.reserveCapacity(visibleCount)
+            gridComments.reserveCapacity(visibleCount)
+            gridLabels.reserveCapacity(visibleCount)
+            for i in 0..<visibleCount {
+              let item = all[startIndex + i]
+              gridCandidates.append(item.text)
+              gridComments.append(item.comment)
+              let row = i / expandedCols
+              let col = i % expandedCols
+              gridLabels.append(row == expandedHighlightRow ? "\(col + 1)" : "  ")
+            }
+            let localIndex = expandedHighlightRow * expandedCols + expandedHighlightCol
+            showPanel(preedit: inlinePreedit ? "" : preedit, selRange: selRange, caretPos: caretPos.utf16Offset(in: preedit),
+                      candidates: gridCandidates, comments: gridComments, labels: gridLabels, highlighted: localIndex,
+                      page: 0, lastPage: true, candidateOffset: startIndex,
+                      gridCols: expandedCols, gridHighlightRow: expandedHighlightRow)
+            showedExpanded = true
+          }
+        }
+      }
+      if !showedExpanded {
+        showPanel(preedit: inlinePreedit ? "" : preedit, selRange: selRange, caretPos: caretPos.utf16Offset(in: preedit),
+                  candidates: candidates, comments: comments, labels: labels, highlighted: highlighted,
+                  page: page, lastPage: lastPage, candidateOffset: candidateOffset)
+      }
       _ = rimeAPI.free_context(&ctx)
     } else {
+      menuAvailable = false
+      resetExpanded()
       hidePalettes()
     }
   }
@@ -612,7 +866,7 @@ private extension SquirrelInputController {
   }
 
   // swiftlint:disable:next function_parameter_count
-  func showPanel(preedit: String, selRange: NSRange, caretPos: Int, candidates: [String], comments: [String], labels: [String], highlighted: Int, page: Int, lastPage: Bool, candidateOffset: Int) {
+  func showPanel(preedit: String, selRange: NSRange, caretPos: Int, candidates: [String], comments: [String], labels: [String], highlighted: Int, page: Int, lastPage: Bool, candidateOffset: Int, gridCols: Int = 0, gridHighlightRow: Int = 0) {
     // print("[DEBUG] showPanelWithPreedit:...:")
     guard let client = client else { return }
     var inputPos = NSRect()
@@ -621,7 +875,8 @@ private extension SquirrelInputController {
       panel.position = inputPos
       panel.inputController = self
       panel.update(preedit: preedit, selRange: selRange, caretPos: caretPos, candidates: candidates, comments: comments, labels: labels,
-                   highlighted: highlighted, page: page, lastPage: lastPage, update: true, candidateOffset: candidateOffset)
+                   highlighted: highlighted, page: page, lastPage: lastPage, update: true, candidateOffset: candidateOffset,
+                   gridCols: gridCols, gridHighlightRow: gridHighlightRow)
     }
   }
 }

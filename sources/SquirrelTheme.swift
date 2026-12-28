@@ -66,6 +66,7 @@ final class SquirrelTheme {
   private(set) var inlinePreedit = false
   private(set) var inlineCandidate = false
   private(set) var skipFirstCandidate = false
+  private(set) var expandCandidateRows = 0
   private(set) var showPaging = false
 
   private var fonts = [NSFont]()
@@ -198,6 +199,7 @@ final class SquirrelTheme {
     inlinePreedit ?= config.getBool("style/inline_preedit")
     inlineCandidate ?= config.getBool("style/inline_candidate")
     skipFirstCandidate ?= config.getBool("style/skip_first_candidate")
+    expandCandidateRows ?= config.getDouble("style/expand_candidate_rows").map { max(0, Int($0)) }
     translucency ?= config.getBool("style/translucency")
     mutualExclusive ?= config.getBool("style/mutual_exclusive")
     memorizeSize ?= config.getBool("style/memorize_size")

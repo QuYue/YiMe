@@ -33,6 +33,9 @@ final class SquirrelPanel: NSPanel {
   private var lastPage: Bool = true
   private var pagingUp: Bool?
   private var candidateOffset: Int = 0
+  private var gridCols: Int = 0
+  private var gridHighlightRow: Int = 0
+  private var requiredGridWidth: CGFloat = 0
 
   init(position: NSRect) {
     self.position = position
@@ -70,6 +73,9 @@ final class SquirrelPanel: NSPanel {
   var skipFirstCandidate: Bool {
     view.currentTheme.skipFirstCandidate
   }
+  var expandCandidateRows: Int {
+    view.currentTheme.expandCandidateRows
+  }
 
   // swiftlint:disable:next cyclomatic_complexity
   override func sendEvent(_ event: NSEvent) {
@@ -106,13 +112,13 @@ final class SquirrelPanel: NSPanel {
       acceptsMouseMovedEvents = true
     case .mouseExited:
       acceptsMouseMovedEvents = false
-      if cursorIndex != index {
+      if cursorIndex != index && gridCols == 0 {
         update(preedit: preedit, selRange: selRange, caretPos: caretPos, candidates: candidates, comments: comments, labels: labels, highlighted: index, page: page, lastPage: lastPage, update: false)
       }
       pagingUp = nil
     case .mouseMoved:
       let (index, _, _) = view.click(at: mousePosition())
-      if let index = index, cursorIndex != index && index >= 0 && index < candidates.count {
+      if let index = index, cursorIndex != index && index >= 0 && index < candidates.count && gridCols == 0 {
         update(preedit: preedit, selRange: selRange, caretPos: caretPos, candidates: candidates, comments: comments, labels: labels, highlighted: index, page: page, lastPage: lastPage, update: false)
       }
     case .scrollWheel:
@@ -160,7 +166,7 @@ final class SquirrelPanel: NSPanel {
 
   // Main function to add attributes to text output from librime
   // swiftlint:disable:next cyclomatic_complexity function_parameter_count
-  func update(preedit: String, selRange: NSRange, caretPos: Int, candidates: [String], comments: [String], labels: [String], highlighted index: Int, page: Int, lastPage: Bool, update: Bool, candidateOffset: Int = 0) {
+  func update(preedit: String, selRange: NSRange, caretPos: Int, candidates: [String], comments: [String], labels: [String], highlighted index: Int, page: Int, lastPage: Bool, update: Bool, candidateOffset: Int = 0, gridCols: Int = 0, gridHighlightRow: Int = 0) {
     if update {
       self.preedit = preedit
       self.selRange = selRange
@@ -172,6 +178,8 @@ final class SquirrelPanel: NSPanel {
       self.page = page
       self.lastPage = lastPage
       self.candidateOffset = candidateOffset
+      self.gridCols = gridCols
+      self.gridHighlightRow = gridHighlightRow
     }
     cursorIndex = index
 
@@ -217,6 +225,8 @@ final class SquirrelPanel: NSPanel {
 
     // candidates
     var candidateRanges = [NSRange]()
+    var cellLines = [NSMutableAttributedString]()
+    var labeledLines = [NSAttributedString]()
     for i in 0..<candidates.count {
       let attrs = i == index ? theme.highlightedAttrs : theme.attrs
       let labelAttrs = i == index ? theme.labelHighlightedAttrs : theme.labelAttrs
@@ -258,31 +268,91 @@ final class SquirrelPanel: NSPanel {
       if line.length <= 10 {
         line.addAttribute(.noBreak, value: true, range: NSRange(location: 1, length: line.length-1))
       }
+      cellLines.append(line)
+      labeledLines.append(labeledLine)
+    }
 
-      let lineSeparator = NSAttributedString(string: linear ? "  " : "\n", attributes: attrs)
-      if i > 0 {
-        text.append(lineSeparator)
+    if gridCols > 0 {
+      // 展开候选框：按 cols 列排成多行网格；每行单独分段以便设置制表位
+      let rows = (cellLines.count + gridCols - 1) / gridCols
+      let gap = ("  " as NSString).size(withAttributes: theme.attrs).width
+      for line in cellLines {
+        line.addAttribute(.noBreak, value: true, range: NSRange(location: 0, length: line.length))
       }
-      let str = lineSeparator.mutableCopy() as! NSMutableAttributedString
-      if vertical {
-        str.addAttribute(.verticalGlyphForm, value: 1, range: NSRange(location: 0, length: str.length))
+      var colWidths = [CGFloat](repeating: 0, count: gridCols)
+      for (i, line) in cellLines.enumerated() {
+        let width = line.boundingRect(with: NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude),
+                                      options: [.usesLineFragmentOrigin]).width
+        colWidths[i % gridCols] = max(colWidths[i % gridCols], ceil(width))
       }
-      view.separatorWidth = str.boundingRect(with: .zero).width
-
-      let paragraphStyleCandidate = (i == 0 ? theme.firstParagraphStyle : theme.paragraphStyle).mutableCopy() as! NSMutableParagraphStyle
-      if linear {
-        paragraphStyleCandidate.paragraphSpacingBefore -= theme.linespace
+      var tabStops = [NSTextTab]()
+      var position: CGFloat = 0
+      for col in 0..<max(0, gridCols - 1) {
+        position += colWidths[col] + gap
+        tabStops.append(NSTextTab(type: .leftTabStopType, location: position))
+      }
+      // 记录网格实际宽度，show() 时据此放宽文本容器，避免列被折行
+      let colsUsed = min(gridCols, cellLines.count)
+      var totalGridWidth: CGFloat = 0
+      for col in 0..<colsUsed {
+        totalGridWidth += colWidths[col]
+        if col < colsUsed - 1 {
+          totalGridWidth += gap
+        }
+      }
+      requiredGridWidth = totalGridWidth + 1
+      view.separatorWidth = gap
+      for row in 0..<rows {
+        let rowStart = text.length
+        for col in 0..<gridCols {
+          let i = row * gridCols + col
+          if i >= cellLines.count { break }
+          if col > 0 {
+            text.append(NSAttributedString(string: "\t", attributes: theme.attrs))
+          }
+          let location = text.length
+          text.append(cellLines[i])
+          candidateRanges.append(NSRange(location: location, length: cellLines[i].length))
+        }
+        let paragraphStyleCandidate = (row == 0 ? theme.firstParagraphStyle : theme.paragraphStyle).mutableCopy() as! NSMutableParagraphStyle
         paragraphStyleCandidate.lineSpacing = theme.linespace
+        paragraphStyleCandidate.tabStops = tabStops
+        paragraphStyleCandidate.defaultTabInterval = max(position + (colWidths.last ?? 0) + gap, 1)
+        text.addAttribute(.paragraphStyle, value: paragraphStyleCandidate, range: NSRange(location: rowStart, length: text.length - rowStart))
+        if row < rows - 1 {
+          text.append(NSAttributedString(string: "\n", attributes: theme.attrs))
+        }
       }
-      if !linear, let labelEnd = labeledLine.string.firstMatch(of: /\[(candidate|comment)\]/)?.range.lowerBound {
-        let labelString = labeledLine.attributedSubstring(from: NSRange(location: 0, length: labelEnd.utf16Offset(in: labeledLine.string)))
-        let labelWidth = labelString.boundingRect(with: .zero, options: [.usesLineFragmentOrigin]).width
-        paragraphStyleCandidate.headIndent = labelWidth
-      }
-      line.addAttribute(.paragraphStyle, value: paragraphStyleCandidate, range: NSRange(location: 0, length: line.length))
+    } else {
+      requiredGridWidth = 0
+      for i in 0..<cellLines.count {
+        let line = cellLines[i]
+        let attrs = i == index ? theme.highlightedAttrs : theme.attrs
+        let labeledLine = labeledLines[i]
+        let lineSeparator = NSAttributedString(string: linear ? "  " : "\n", attributes: attrs)
+        if i > 0 {
+          text.append(lineSeparator)
+        }
+        let str = lineSeparator.mutableCopy() as! NSMutableAttributedString
+        if vertical {
+          str.addAttribute(.verticalGlyphForm, value: 1, range: NSRange(location: 0, length: str.length))
+        }
+        view.separatorWidth = str.boundingRect(with: .zero).width
 
-      candidateRanges.append(NSRange(location: text.length, length: line.length))
-      text.append(line)
+        let paragraphStyleCandidate = (i == 0 ? theme.firstParagraphStyle : theme.paragraphStyle).mutableCopy() as! NSMutableParagraphStyle
+        if linear {
+          paragraphStyleCandidate.paragraphSpacingBefore -= theme.linespace
+          paragraphStyleCandidate.lineSpacing = theme.linespace
+        }
+        if !linear, let labelEnd = labeledLine.string.firstMatch(of: /\[(candidate|comment)\]/)?.range.lowerBound {
+          let labelString = labeledLine.attributedSubstring(from: NSRange(location: 0, length: labelEnd.utf16Offset(in: labeledLine.string)))
+          let labelWidth = labelString.boundingRect(with: .zero, options: [.usesLineFragmentOrigin]).width
+          paragraphStyleCandidate.headIndent = labelWidth
+        }
+        line.addAttribute(.paragraphStyle, value: paragraphStyleCandidate, range: NSRange(location: 0, length: line.length))
+        candidateRanges.append(NSRange(location: text.length, length: line.length))
+        text.append(line)
+      }
     }
 
     // text done!
@@ -365,7 +435,12 @@ private extension SquirrelPanel {
     }
 
     // Break line if the text is too long, based on screen size.
-    let textWidth = maxTextWidth()
+    var textWidth = maxTextWidth()
+    if !vertical && requiredGridWidth > 0 {
+      // 展开候选框时允许按网格实际宽度显示（仍不超过屏幕 95%）
+      let available = screenRect.width * 0.95 - theme.edgeInset.width * 2
+      textWidth = min(available, max(textWidth, requiredGridWidth))
+    }
     let maxTextHeight = vertical ? screenRect.width - theme.edgeInset.width * 2 : screenRect.height - theme.edgeInset.height * 2
     view.textContainer.size = NSSize(width: textWidth, height: maxTextHeight)
 
