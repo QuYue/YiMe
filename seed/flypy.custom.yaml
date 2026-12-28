@@ -1,0 +1,22 @@
+# 小鹤音形本地定制：行内首选 + 中/A + 简/繁 + 字/码
+patch:
+  "schema/name": 小鹤音形
+  "switches":
+    - name: ascii_mode
+      reset: 0
+      states: ["中", "A"]
+    - name: simplification
+      reset: 0
+      states: ["简", "繁"]
+    # 字 = 行内首选 + 候选窗隐藏首项并从 1 编号（YiMe）
+    # 码 = 编码行内 + 候选窗正常（鼠须管默认音形）
+    - name: inline_code
+      reset: 0
+      states: ["字", "码"]
+  "style/inline_candidate": true
+  "style/inline_preedit": true
+  "style/skip_first_candidate": true
+  "recognizer/patterns/expression": "^(=.+|ok[a-z']*)$"
+
+  # 音形也支持候选窗展开：↓ 展开 4 行 × 5 列；↑↓←→ 移动/滚动/折叠
+  "style/expand_candidate_rows": 4

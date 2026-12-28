@@ -1,0 +1,25 @@
+# 小鹤形码筛选的查询源（不进入方案菜单）
+# 由 double_pinyin_flypy 的 schema/dependencies 引入，
+# 只给 search.lua 做 Memory/Schema 查询用。
+schema:
+  schema_id: flypy_shape
+  name: 小鹤形（筛选）
+  version: "1.0"
+  author:
+    - 本地生成
+  description: |
+    单字 -> 小鹤形码 的查询表。
+    数据来自 rime-shuangpin-fuzhuma 的 program/flypydz.yaml（CC-BY 4.0）。
+
+engine:
+  translators:
+    - table_translator
+
+speller:
+  alphabet: "abcdefghijklmnopqrstuvwxyz"
+
+translator:
+  dictionary: flypy_shape
+  enable_user_dict: false
+  enable_sentence: false
+  enable_completion: false

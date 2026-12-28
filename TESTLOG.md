@@ -149,3 +149,14 @@ $TMPDIR/rime.squirrel 目录 mtime 前后均为 1798455643（官方 Squirrel 未
 - **音形展开**：`flypy` 加入 `style/expand_candidate_rows` 白名单并在 `flypy.custom.yaml` 配置为 4；「字」模式第一页展开时通过 `expandedOffset=1` 继续隐藏首候选并从 1 编号；「码」模式或补全码期间 offset=0 显示全部候选。↑↓←→ 移动/滚动/折叠、数字键 1–5、鼠标点选的全局索引映射同步适配 offset。
 - **验证（用户手测，2026-12-28）**：`flypy` 字模式 `d` 仍为行内「的」+ 候选「1 打」；输入 `` d` `` 行内显示编码 `d``、候选从「1 瘩」正常显示；删除 `` ` `` 恢复「字」；`flypy` 候选窗展开 4×5、↑↓←→、滚动、折叠、数字/鼠标选词均正常。
 - **自动校验**：librime 查询 `flypy d` → 的/打、`flypy d`` → 408 个候选、`flypy ni`` → 28 个；`~/Library/Yime/build/flypy.schema.yaml` 含 `expand_candidate_rows: 4`。
+
+## 7. 追加：r3 首次启动配置与数据下载（2026-12-28）
+
+- 测试方式（不触碰真实 `~/Library/Yime`）：`YIME_USER_DIR=/tmp/yime-fresh-user` 启动新构建的 YiMe.app，`YIME_DATA_URL=file://.../YiMe-data.zip`；首次启动自动复制配置种子（约 1.1MB），弹出「首次启动设置」窗口，后台执行 `update-rime-ice.sh --apply`，从小鹤音形数据包与南京大学镜像下载并自动部署。
+- 结果：
+  - `/tmp/yime-fresh-user` 自动生成 `default.custom.yaml`、`flypy.custom.yaml`、`double_pinyin_flypy.custom.yaml`、`rime_ice.custom.yaml`、三套 schema、`lua/`、`scripts/`；
+  - 下载后存在 `flypy.*.bin`、`flypy_shape/pydz` 表、`flypy_sys/full` 文本、`cn_dicts/`、`en_dicts/`、`opencc/` 及 `rime_ice.dict.yaml` 等；
+  - `build/` 下成功构建 `flypy.table.bin`、`flypy_shape.table.bin`、`rime_ice.table.bin`、`double_pinyin_flypy.prism.bin` 等；
+  - librime 查询验证：`flypy d` → 的/打；双拼 `ni`` → 你[rx]/尼[ub]…；全拼 `nihao` → 你好…；方案菜单显示 `小鹤音形 / 中／简／字 / 小鹤双拼 / 雾凇拼音`；
+  - 测试 app 已退出；真实 `~/Library/Yime` 未被修改。
+- 说明：首次启动在数据下载完成前会先尝试一次部署，日志中会出现缺少词典的暂时性报错；下载完成后的部署会重新构建成功（已由 build 输出与查询结果验证）。

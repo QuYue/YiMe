@@ -1,0 +1,16 @@
+# 雾凇全拼的本地定制
+patch:
+  "switches":
+    - name: ascii_mode
+      reset: 0
+      states: ["中", "A"]
+    - name: traditionalization
+      reset: 0
+      states: ["简", "繁"]
+    - name: search_single_char
+      reset: 0
+      abbrev: ["词", "单"]
+      states: ["正常", "单字"]
+
+  # 按 ↓ 展开为 4 行 × 5 列候选框（0 = 关闭）
+  "style/expand_candidate_rows": 4

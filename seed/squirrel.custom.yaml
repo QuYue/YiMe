@@ -1,0 +1,48 @@
+customization:
+  distribution_code_name: squirrel
+  distribution_version: 1.1.2
+  generator: "squirrel::UIStyleSettings"
+  modified_time: "2026-12-07"
+  rime_version: 1.11.2
+patch:
+  "preset_color_schemes/metro":
+    author: "flypy.com"
+    back_color: 0x000000
+    border_color_width: 1
+    border_height: 3
+    border_width: 3
+    candidate_format: "%c\u2005%@\u2005"
+    corner_radius: 3
+    hilited_text_color: 0x000000
+    hilited_back_color: 0xffffff
+    hilited_candidate_label_color: 0xdddddd
+    hilited_candidate_text_color: 0xffffff
+    hilited_candidate_back_color: 0x2a2a2a   # 选中：浅黑
+    hilited_comment_text_color: 0xcccccc
+    label_color: 0xbbbbbb
+    candidate_text_color: 0xffffff
+    candidate_back_color: 0x000000   # 与窗口底色一致，消除候选之间的竖条
+    comment_text_color: 0x999999
+    candidate_list_layout: linear          # 横排
+    font_point: 15                         # 候选字号（原 18）
+    label_font_point: 12                   # 编号字号（原 14）
+    comment_font_point: 12
+    surrounding_extra_expansion: 0
+    inline_preedit: true
+    name: "metro"
+    text_color: 0xffffff
+  "style/line_spacing": 4
+  "style/color_scheme": metro
+  "style/display_tray_icon": false
+  "style/status_message_type": mix
+  "style/text_orientation": horizontal
+  "style/candidate_list_layout": linear    # 横排
+  "style/font_point": 15                   # 候选字号
+  "style/label_font_point": 12             # 编号字号
+  "style/spacing": 6
+  "style/border_height": 3
+  "style/border_width": 3
+  "style/corner_radius": 3
+  "style/hilited_corner_radius": 3
+  "style/surrounding_extra_expansion": 0
+  "style/inline_candidate": false

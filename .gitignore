@@ -20,3 +20,6 @@ package/*.xml
 *~
 .*.swp
 .DS_Store
+
+package/YiMe-data.zip
+package/YiMe-data.zip.sha256

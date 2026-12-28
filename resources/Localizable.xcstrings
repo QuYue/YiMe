@@ -282,13 +282,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从南京大学镜像下载最新的雾凇词库，更新「小鹤双拼」和「雾凇拼音」共用的词库？\n\n更新前会自动备份当前词库；不会改动自定义配置、小鹤音形方案、用户词库和其他文件。"
+            "value": "从 YiMe Release 与南京大学镜像下载最新数据，更新「小鹤音形」「小鹤双拼」「雾凇拼音」所需的小鹤音形数据与雾凇词库？\n\n更新前会备份当前雾凇词库；不会改动自定义配置、用户词库和其他文件。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "從南京大學鏡像下載最新的霧凇詞庫，更新「小鶴雙拼」和「霧凇拼音」共用的詞庫？\n\n更新前會自動備份目前詞庫；不會改動自訂設定、小鶴音形方案、使用者詞庫和其他檔案。"
+            "value": "從 YiMe Release 與南京大學鏡像下載最新資料，更新「小鶴音形」「小鶴雙拼」「霧凇拼音」所需的小鶴音形資料與霧凇詞庫？\n\n更新前會備份目前霧凇詞庫；不會改動自訂設定、使用者詞庫和其他檔案。"
           }
         }
       }
@@ -527,6 +527,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "詞庫更新失敗。"
+          }
+        }
+      }
+    },
+    "First-Run Setup": {
+      "comment": "First-run setup",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首次启动设置"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首次啟動設定"
+          }
+        }
+      }
+    },
+    "Preparing first-run data...": {
+      "comment": "First-run setup",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备首次启动数据…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在準備首次啟動資料…"
+          }
+        }
+      }
+    },
+    "Downloading Xiaohe shape data...": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载小鹤音形数据…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下載小鶴音形資料…"
+          }
+        }
+      }
+    },
+    "Verifying Xiaohe shape data...": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在校验小鹤音形数据…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在校驗小鶴音形資料…"
+          }
+        }
+      }
+    },
+    "Syncing Xiaohe shape data...": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在写入小鹤音形数据…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在寫入小鶴音形資料…"
           }
         }
       }

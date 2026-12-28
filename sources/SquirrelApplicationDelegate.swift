@@ -52,7 +52,40 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     _ = rimeAPI.sync_user_data()
   }
 
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    if SquirrelApp.needsFirstRunData {
+      DispatchQueue.main.async { [weak self] in
+        self?.beginFirstRunSetup()
+      }
+    }
+  }
+
+  func beginFirstRunSetup() {
+    SquirrelApp.needsFirstRunData = false
+    if let process = lexiconUpdateProcess, process.isRunning {
+      lexiconUpdateWindow?.makeKeyAndOrderFront(nil)
+      return
+    }
+    startLexiconUpdate(firstRun: true)
+  }
+
   func updateLexicon() {
+    if let process = lexiconUpdateProcess, process.isRunning {
+      lexiconUpdateWindow?.makeKeyAndOrderFront(nil)
+      Self.showMessage(msgText: NSLocalizedString("Lexicon update is already running.", comment: "Lexicon update"))
+      return
+    }
+    NSApp.activate(ignoringOtherApps: true)
+    let alert = NSAlert()
+    alert.messageText = NSLocalizedString("Update Lexicon", comment: "Lexicon update alert")
+    alert.informativeText = NSLocalizedString("Download the latest rime_ice dictionaries from the NJU mirror and update the dictionaries shared by Xiaohe double pinyin and Rime Ice? Existing dictionaries are backed up first. Custom configs, flypy schemas and other files are not changed.", comment: "Lexicon update alert")
+    alert.addButton(withTitle: NSLocalizedString("Update", comment: "Lexicon update button"))
+    alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Lexicon update button"))
+    guard alert.runModal() == .alertFirstButtonReturn else { return }
+    startLexiconUpdate(firstRun: false)
+  }
+
+  private func startLexiconUpdate(firstRun: Bool) {
     if let process = lexiconUpdateProcess, process.isRunning {
       lexiconUpdateWindow?.makeKeyAndOrderFront(nil)
       Self.showMessage(msgText: NSLocalizedString("Lexicon update is already running.", comment: "Lexicon update"))
@@ -66,14 +99,6 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
       alert.runModal()
       return
     }
-    NSApp.activate(ignoringOtherApps: true)
-    let alert = NSAlert()
-    alert.messageText = NSLocalizedString("Update Lexicon", comment: "Lexicon update alert")
-    alert.informativeText = NSLocalizedString("Download the latest rime_ice dictionaries from the NJU mirror and update the dictionaries shared by Xiaohe double pinyin and Rime Ice? Existing dictionaries are backed up first. Custom configs, flypy schemas and other files are not changed.", comment: "Lexicon update alert")
-    alert.addButton(withTitle: NSLocalizedString("Update", comment: "Lexicon update button"))
-    alert.addButton(withTitle: NSLocalizedString("Cancel", comment: "Lexicon update button"))
-    guard alert.runModal() == .alertFirstButtonReturn else { return }
-
     let logURL = SquirrelApp.logDir.appendingPathComponent("update-rime-ice.log")
     let progressURL = SquirrelApp.logDir.appendingPathComponent("update-progress.txt")
     do {
@@ -84,11 +109,15 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
       try? FileManager.default.removeItem(at: progressURL)
       lexiconUpdateProgressURL = progressURL
       lexiconUpdateLastStage = ""
-      showLexiconUpdateWindow()
-      setLexiconUpdateStatus(NSLocalizedString("Preparing to update dictionaries...", comment: "Lexicon update"), indeterminate: true)
+      showLexiconUpdateWindow(title: firstRun ? NSLocalizedString("First-Run Setup", comment: "First-run setup") : NSLocalizedString("Update Lexicon", comment: "Lexicon update alert"))
+      if firstRun {
+        setLexiconUpdateStatus(NSLocalizedString("Preparing first-run data...", comment: "First-run setup"), indeterminate: true)
+      } else {
+        setLexiconUpdateStatus(NSLocalizedString("Preparing to update dictionaries...", comment: "Lexicon update"), indeterminate: true)
+      }
       let logHandle = try FileHandle(forWritingTo: logURL)
       try logHandle.truncate(atOffset: 0)
-      try logHandle.write(contentsOf: Data("[\(Date())] update lexicon started\n".utf8))
+      try logHandle.write(contentsOf: Data("[\(Date())] \(firstRun ? "first-run" : "manual") data update started\n".utf8))
       let process = Process()
       process.executableURL = URL(fileURLWithPath: "/bin/bash")
       process.arguments = [scriptURL.path, "--apply"]
@@ -127,7 +156,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
-  private func showLexiconUpdateWindow() {
+  private func showLexiconUpdateWindow(title: String) {
     stopLexiconPolling()
     lexiconUpdateAutoCloseTimer?.invalidate()
     lexiconUpdateAutoCloseTimer = nil
@@ -135,7 +164,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
 
     let contentRect = NSRect(x: 0, y: 0, width: 460, height: 100)
     let window = NSWindow(contentRect: contentRect, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-    window.title = NSLocalizedString("Update Lexicon", comment: "Lexicon update alert")
+    window.title = title
     window.isReleasedWhenClosed = false
     window.level = .floating
     window.center()
@@ -210,22 +239,24 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
     let stage = parts.first ?? ""
     let percent = parts.count > 1 ? Int(parts[1]) : nil
-    if stage == lexiconUpdateLastStage, stage == "download" {
+    func downloadStatus(_ key: String) {
       if let percent = percent {
-        setLexiconUpdateStatus(NSLocalizedString("Downloading rime-ice dictionaries...", comment: "Lexicon update"), percent: percent, indeterminate: false)
+        setLexiconUpdateStatus(NSLocalizedString(key, comment: "Lexicon update"), percent: percent, indeterminate: false)
+      } else {
+        setLexiconUpdateStatus(NSLocalizedString(key, comment: "Lexicon update"), indeterminate: true)
       }
-      return
     }
-    lexiconUpdateLastStage = stage
     switch stage {
     case "prepare":
       setLexiconUpdateStatus(NSLocalizedString("Preparing to update dictionaries...", comment: "Lexicon update"), indeterminate: true)
+    case "flypy-download":
+      downloadStatus("Downloading Xiaohe shape data...")
+    case "flypy-verify":
+      setLexiconUpdateStatus(NSLocalizedString("Verifying Xiaohe shape data...", comment: "Lexicon update"), indeterminate: true)
+    case "flypy-sync":
+      setLexiconUpdateStatus(NSLocalizedString("Syncing Xiaohe shape data...", comment: "Lexicon update"), indeterminate: true)
     case "download":
-      if let percent = percent {
-        setLexiconUpdateStatus(NSLocalizedString("Downloading rime-ice dictionaries...", comment: "Lexicon update"), percent: percent, indeterminate: false)
-      } else {
-        setLexiconUpdateStatus(NSLocalizedString("Downloading rime-ice dictionaries...", comment: "Lexicon update"), indeterminate: true)
-      }
+      downloadStatus("Downloading rime-ice dictionaries...")
     case "verify":
       setLexiconUpdateStatus(NSLocalizedString("Verifying dictionary package...", comment: "Lexicon update"), indeterminate: true)
     case "backup":

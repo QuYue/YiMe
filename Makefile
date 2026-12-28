@@ -102,6 +102,12 @@ release: $(DEPS_CHECK)
 	mkdir -p $(DERIVED_DATA_PATH)
 	bash package/add_data_files
 	xcodebuild -project Squirrel.xcodeproj -configuration Release -scheme Squirrel -derivedDataPath $(DERIVED_DATA_PATH) $(BUILD_SETTINGS) build
+	@if [ -d seed ]; then \
+		echo "Staging YiMeSeed into app Resources..."; \
+		rm -rf "$(DERIVED_DATA_PATH)/Build/Products/Release/YiMe.app/Contents/Resources/YimeSeed"; \
+		cp -R seed "$(DERIVED_DATA_PATH)/Build/Products/Release/YiMe.app/Contents/Resources/YimeSeed"; \
+		codesign --force --deep --sign - --entitlements resources/Squirrel.entitlements "$(DERIVED_DATA_PATH)/Build/Products/Release/YiMe.app"; \
+	fi
 
 debug: $(DEPS_CHECK)
 	mkdir -p $(DERIVED_DATA_PATH)
