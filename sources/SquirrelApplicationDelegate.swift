@@ -65,7 +65,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     center.getNotificationSettings { settings in
       if (settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional) && settings.alertSetting == .enabled {
         let content = UNMutableNotificationContent()
-        content.title = "YiMe"
+        content.title = NSLocalizedString("YiMe", comment: "Notification title")
         if let msgText = msgText {
           content.subtitle = msgText
         }

@@ -1,3 +1,13 @@
+# YiMe（岳明输入法）
+
+**YueMing Input Method Engine** — 基于 [鼠鬚管 / Squirrel](https://github.com/rime/squirrel)（Rime 输入法引擎）的 macOS 个人分支。
+
+英文界面显示 **YiMe**，中文界面显示 **岳明输入法**；app 文件名、可执行名与 Bundle ID 沿用 `YiMe`。
+
+> 下方保留鼠鬚管原始 README 内容；完整的 YiMe 使用说明在 M5 重写。
+
+---
+
     鼠鬚管
     爲物雖微情不淺
     新詩醉墨時一揮
