@@ -9,7 +9,7 @@ YiMe（中文名：**岳明输入法**）是运行在 macOS 上的中文输入�
 - 独立数据目录 `~/Library/Yime`，与官方鼠须管 `/Library/Input Methods/Squirrel.app`、`~/Library/Rime` 完全隔离；
 - 无 Sparkle、无自动更新，是否更新完全由你决定。
 
-**当前版本**：`yime-1.1.2-r1`（版本标签规则：`yime-<上游版本>-rN`，上游基线 Squirrel 1.1.2）。
+**当前版本**：`yime-1.1.2-r2`（版本标签规则：`yime-<上游版本>-rN`，上游基线 Squirrel 1.1.2）。
 
 ## 功能
 

@@ -142,3 +142,10 @@ $TMPDIR/rime.squirrel 目录 mtime 前后均为 1798455643（官方 Squirrel 未
 - 主功能与回归路径通过；稳定性与隔离性自动校验通过；
 - 剩余项均为未单独复测的边角路径或未执行的非阻断验证，记入可接受项；
 - M4 结论：**通过（含上述可接受项）**。
+
+## 6. 追加更新：音形补全码与展开（2026-12-28，版本 yime-1.1.2-r2）
+
+- **补全码**：`flypy` 输入包含 `` ` `` 时，即使方案开关是「字」也临时按「码」处理：`inlineCode=true` → 行内显示编码、`inlineCandidate=false`、跳过 `skip_first_candidate`（候选窗正常显示全部候选）；删除 `` ` `` / 提交 / 清空后恢复「字」模式。
+- **音形展开**：`flypy` 加入 `style/expand_candidate_rows` 白名单并在 `flypy.custom.yaml` 配置为 4；「字」模式第一页展开时通过 `expandedOffset=1` 继续隐藏首候选并从 1 编号；「码」模式或补全码期间 offset=0 显示全部候选。↑↓←→ 移动/滚动/折叠、数字键 1–5、鼠标点选的全局索引映射同步适配 offset。
+- **验证（用户手测，2026-12-28）**：`flypy` 字模式 `d` 仍为行内「的」+ 候选「1 打」；输入 `` d` `` 行内显示编码 `d``、候选从「1 瘩」正常显示；删除 `` ` `` 恢复「字」；`flypy` 候选窗展开 4×5、↑↓←→、滚动、折叠、数字/鼠标选词均正常。
+- **自动校验**：librime 查询 `flypy d` → 的/打、`flypy d`` → 408 个候选、`flypy ni`` → 28 个；`~/Library/Yime/build/flypy.schema.yaml` 含 `expand_candidate_rows: 4`。
