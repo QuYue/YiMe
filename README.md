@@ -1,120 +1,232 @@
 # YiMe（岳明输入法）
 
-**YueMing Input Method Engine** — 基于 [鼠鬚管 / Squirrel](https://github.com/rime/squirrel)（Rime 输入法引擎）的 macOS 个人分支。
+**YueMing Input Method Engine**
 
-英文界面显示 **YiMe**，中文界面显示 **岳明输入法**；app 文件名、可执行名与 Bundle ID 沿用 `YiMe`。
+YiMe（中文名：**岳明输入法**）是运行在 macOS 上的中文输入法，基于 [鼠鬚管 / Squirrel 1.1.2](https://github.com/rime/squirrel) 与 [Rime 输入法引擎](https://rime.im) 维护的个人分支。
 
-> 下方保留鼠鬚管原始 README 内容；完整的 YiMe 使用说明在 M5 重写。
+- 英文界面显示 **YiMe**，中文界面显示 **岳明输入法**（繁中：岳明輸入法）；
+- app 文件名、可执行名与 Bundle ID 仍为 `YiMe` / `com.quyue.inputmethod.yime`；
+- 独立数据目录 `~/Library/Yime`，与官方鼠须管 `/Library/Input Methods/Squirrel.app`、`~/Library/Rime` 完全隔离；
+- 无 Sparkle、无自动更新，是否更新完全由你决定。
 
----
+## 功能
 
-    鼠鬚管
-    爲物雖微情不淺
-    新詩醉墨時一揮
-    別後寄我無辭遠
+### 小鹤音形（`flypy`）
 
-    　　　——歐陽修
+- **行内首选 + 隐藏首候选**：第 0 页隐藏候选窗第一项并**重新从 1 编号**。
+  - 输入 `d`（候选 的/打）：行内显示「的」，候选窗显示「1 打」；按 `1` 或鼠标点「1 打」上屏「打」；
+  - 输入 `ni`（只有一个候选 你）：行内显示「你」，**整个候选窗隐藏**；
+  - 只在候选窗第一页生效，翻页后正常。
+- **方案菜单「字 / 码」**（按 `Ctrl + ~` 或 `F4` 打开方案菜单，折叠项显示 `中／简／字`，展开可选 `字→码`）：
+  - **字（默认）**：行内首选 + 候选窗隐藏首项并从 1 编号，即上面的 YiMe 模式；
+  - **码**：编码行内（如 `d` 显示 `d`）+ 候选窗正常（如「1 的」「2 打」），即鼠须管默认音形模式；
+  - 切换立即生效，重新加载方案时默认回到「字」。
 
-今由　[中州韻輸入法引擎／Rime Input Method Engine](https://rime.im)
-及其他開源技術強力驅動
+对应配置（`~/Library/Yime/flypy.custom.yaml`）：
 
-【鼠鬚管】輸入法
-===
-[![Download](https://img.shields.io/github/v/release/rime/squirrel)](https://github.com/rime/squirrel/releases/latest)
-[![Build Status](https://github.com/rime/squirrel/actions/workflows/commit-ci.yml/badge.svg)](https://github.com/rime/squirrel/actions/workflows)
-[![GitHub Tag](https://img.shields.io/github/tag/rime/squirrel.svg)](https://github.com/rime/squirrel)
+```yaml
+patch:
+  "switches":
+    - name: inline_code
+      reset: 0
+      states: ["字", "码"]
+  "style/inline_candidate": true
+  "style/inline_preedit": true
+  "style/skip_first_candidate": true
+```
 
-式恕堂 版權所無
+### 小鹤双拼 / 雾凇拼音（全拼）展开候选框
 
-授權條款：[GPL v3](https://www.gnu.org/licenses/gpl-3.0.en.html)
+- 仅对 `double_pinyin_flypy`（小鹤双拼）与 `rime_ice`（雾凇拼音/全拼）生效，`flypy` 不受影响；
+- 单行候选时按 `↓` 展开为 **4 行 × 5 列**视口（最多 20 个候选，不足不补空位）；
+- 高亮行显示 `1–5` 编号，其他行不显示编号；
+- 展开后：
+  - `↓ / ↑`：逐行移动高亮；到最底行再按 `↓`，内容整体上移一行并露出新行；到候选第一行再按 `↑`，折叠回单行；
+  - `← / →`：在同一行内左右移动高亮；
+  - 数字键 `1–5`：选中高亮行对应列；
+  - 鼠标点击任意可见候选：直接选中；
+  - 输入字母/退格/空格/Esc 等：按 Rime 语义处理并刷新或收起；切换方案/清空输入也会折叠；
+  - 下方空间不够时整个候选窗自动翻到输入位置上方。
 
-項目主頁：[rime.im](https://rime.im)
+对应配置（两个 `*.custom.yaml` 的 `patch:` 下）：
 
-您可能還需要 Rime 用於其他操作系統的發行版：
+```yaml
+  "style/expand_candidate_rows": 4   # 0 或未设置 = 关闭，恢复官方 ↓ 翻页行为
+```
 
-  * 【中州韻】（ibus-rime、fcitx-rime）用於 Linux
-  * 【小狼毫】用於 Windows
+### 双拼辅码形码提示
 
-安裝輸入法
----
+- 仅小鹤双拼（`double_pinyin_flypy`）：输入候选后按 `` ` ``（小鹤形辅码引导符），候选后面会显示该候选**首字**的小鹤形码：
 
-本品適用於 macOS 13.0+
+  例如输入 `ni` 后按 `` ` ``：`你 rx`、`尼 ub`、`泥 db`、`逆 zp`、`拟 fr`；继续输入 `rx` 仍照旧筛出「你」。
 
-初次安裝，如果在部份應用程序中打不出字，請註銷並重新登錄。
+- 不按 `` ` `` 时不显示，不改变任何现有行为；
+- 由独立显示滤镜 `~/Library/Yime/lua/flypy_shape_comment.lua` 实现，**不修改 `search.lua`**，也不改变候选筛选、排序和选词逻辑；
+- 多字词显示首字的形码（与现有「只按候选首字筛选」一致）。
 
-使用輸入法
----
+### 右键菜单「更新词库…」
 
-選取輸入法指示器菜單裏的【ㄓ】字樣圖標，開始用鼠鬚管寫字。
-通過快捷鍵 `` Ctrl+` `` 或 `F4` 呼出方案選單、切換輸入方式。
+右键输入法图标 →「更新词库…」→ 确认框点「更新」：
 
-定製輸入法
----
+1. 显示应用内进度窗口：阶段文字 + 进度条，下载时显示实时百分比；
+2. 从南京大学镜像下载最新雾凇词库 `full.zip`（约 15 MB）；
+3. 校验压缩包后，自动备份当前词库到：
+   `~/Library/Yime/backups/rime-ice-update-<时间戳>/`
+4. 只同步 `cn_dicts/`、`en_dicts/`、`opencc/` 和 `rime_ice.dict.yaml`、`melt_eng.dict.yaml`、`radical_pinyin.dict.yaml`、`custom_phrase.txt`；
+5. 不改动 `*.custom.yaml`、schema、小鹤音形（`flypy`）、用户词库/词频；
+6. 成功后自动重新部署；成功窗口约 4 秒后自动关闭，失败时保留窗口并提示查看 `update-rime-ice.log`。
 
-定製方法，請參考線上 [幫助文檔](https://rime.im/docs/)。
+- 更新范围：**仅雾凇 `rime_ice` 词库**（小鹤双拼、雾凇拼音共用）；**小鹤音形词库/程序不在此自动更新范围内**，仍按其官方发布包手动更新；
+- 脚本：`~/Library/Yime/scripts/update-rime-ice.sh`，也可手动运行：
 
-使用系統輸入法菜單：
+```bash
+# 试运行（只下载对比，不改文件）
+bash ~/Library/Yime/scripts/update-rime-ice.sh --dry-run
 
-  * 選中「在線文檔」可打開以上網址
-  * 編輯用戶設定後，選擇「重新部署」以令修改生效
+# 实际更新（加 --reload 会在同步完成后通知 YiMe 重新部署）
+RIME_DIR="$HOME/Library/Yime" bash ~/Library/Yime/scripts/update-rime-ice.sh --apply --reload
+```
 
-安裝輸入方案
----
+- 日志：菜单「日志...」打开的目录里的 `update-rime-ice.log`；
+- 回滚：把 `~/Library/Yime/backups/rime-ice-update-<时间戳>/` 中的内容拷回 `~/Library/Yime/` 对应位置后重新部署。
 
-使用 [/plum/](https://github.com/rime/plum) 配置管理器獲取更多輸入方案。
+### 品牌与隔离
 
-致謝
----
+| 项目 | 值 |
+|---|---|
+| 中文名 | 岳明输入法（繁中：岳明輸入法） |
+| 英文名 / 全称 | YiMe / YueMing Input Method Engine |
+| Bundle ID | `com.quyue.inputmethod.yime` |
+| 输入源 ID | `com.quyue.inputmethod.yime.Hans` / `.Hant` |
+| 输入法连接名 | `com.quyue.inputmethod.yime_Connection` |
+| 安装路径 | `/Library/Input Methods/YiMe.app` |
+| 数据目录 | `~/Library/Yime` |
+| 官方鼠须管 | `/Library/Input Methods/Squirrel.app`、`~/Library/Rime`（不读写） |
 
-輸入方案設計：
+## 系统要求
 
-  * 【朙月拼音】系列
+- macOS 13.0 或更新（在 macOS 27.3 上开发与实测）；
+- 从源码构建需要 Xcode（在 Xcode 27.3 上验证）。
 
-    感謝 CC-CEDICT、Android 拼音、新酷音、opencc 等開源項目
+> macOS 27 实测要求（代码里已设置）：
+> - `CFBundleIdentifier` 必须包含 `.inputmethod.` 段，否则 `TISRegisterInputSource` 返回成功但输入源列表里找不到；
+> - `InputMethodConnectionName` 必须是 `<BundleIdentifier>_Connection`，否则 `imklaunchagent` 会拒绝连接，切换后按键无反应。
 
-程序設計：
+## 构建
 
-  * 佛振
-  * Linghua Zhang
-  * Chongyu Zhu
-  * 雪齋
-  * faberii
-  * Chun-wei Kuo
-  * Junlu Cheng
-  * Jak Wings
-  * xiehuc
+以下命令在 Squirrel 源码根目录执行；若使用项目工作区，源码目录为 `YiMe/upstream/squirrel/`。
 
-美術：
+```bash
+# 1) 编译 Release app
+make release
 
-  * 圖標設計 佛振、梁海、雨過之後
-  * 配色方案 Aben、Chongyu Zhu、skoj、Superoutman、佛振、梁海
+# 2) 预构建 SharedSupport（必须在签名前做）
+APP="$PWD/build/Build/Products/Release/YiMe.app"
+( cd "$APP/Contents/SharedSupport" && "../MacOS/YiMe" --build )
 
-本品引用了以下開源軟件：
+# 3) ad-hoc 签名（必须带 entitlements）
+codesign --force --deep --sign - --entitlements resources/Squirrel.entitlements "$APP"
+codesign --verify --deep --strict "$APP"
+```
 
-  * Boost C++ Libraries  (Boost Software License)
-  * capnproto (MIT License)
-  * darts-clone  (New BSD License)
-  * google-glog  (New BSD License)
-  * Google Test  (New BSD License)
-  * LevelDB  (New BSD License)
-  * librime  (New BSD License)
-  * OpenCC / 開放中文轉換  (Apache License 2.0)
-  * plum / 東風破 (GNU Lesser General Public License 3.0)
-  * Sparkle  (MIT License)
-  * UTF8-CPP  (Boost Software License)
-  * yaml-cpp  (MIT License)
+## 安装、注册与启用
 
-感謝王公子捐贈開發用機。
+> 不要使用 `make install-release`：它的 permission check 会改动整个 `/Library/Input Methods` 目录的归属，影响官方鼠须管和搜狗等输入法。请只安装 `YiMe.app`。
 
-問題與反饋
----
+```bash
+DEST="/Library/Input Methods/YiMe.app"
+LOGIN_USER="$(stat -f%Su /dev/console)"
 
-發現程序有 BUG，或建議，或感想，請反饋到 [Rime 代碼之家討論區](https://github.com/rime/home/discussions)
+# 先退出正在运行的 YiMe
+killall YiMe 2>/dev/null || true
 
-聯繫方式
----
+sudo rm -rf "$DEST"
+sudo ditto "$APP" "$DEST"
+sudo chown -R root:wheel "$DEST"
 
-技術交流，歡迎光臨 [Rime 代碼之家](https://github.com/rime/home)，
-或致信 Rime 開發者 <rimeime@gmail.com>。
+# 注册（root）与启用（登录用户）
+sudo "$DEST/Contents/MacOS/YiMe" --register-input-source
+sudo -u "$LOGIN_USER" "$DEST/Contents/MacOS/YiMe" --enable-input-source
 
-謝謝
+# 可选：立即切换为 YiMe
+sudo -u "$LOGIN_USER" "$DEST/Contents/MacOS/YiMe" --select-input-source
+```
+
+安装后从「系统设置 → 键盘 → 输入法」或菜单栏输入法菜单选择 YiMe；首次启用会自动在 `~/Library/Yime` 部署。
+
+**给旧应用刷新缓存**：macOS 的部分应用会缓存 IMK 端点。初次安装、覆盖安装或重命名连接后，若某个已经打开的应用里按键无反应，请重启该应用（或注销重新登录）再试；新打开的应用应正常。
+
+## 从官方鼠须管迁移数据（可选）
+
+第一次部署后 `~/Library/Yime` 会自动生成。若要复用原来的配置与词库：
+
+```bash
+# 先退出官方鼠须管；只复制用户数据，不复制 build/save/trash
+rsync -a --exclude build --exclude save --exclude trash \
+  ~/Library/Rime/ ~/Library/Yime/
+
+# 小鹤音形词典没有源码 .dict.yaml，只有已编译好的 .bin，必须补回：
+mkdir -p ~/Library/Yime/build
+cp -p ~/Library/Rime/build/flypy.table.bin \
+      ~/Library/Rime/build/flypy.reverse.bin \
+      ~/Library/Rime/build/flypy.prism.bin ~/Library/Yime/build/
+
+# 然后编辑 ~/Library/Yime/installation.yaml，把 installation_id 改成独立值
+# 例如：installation_id: quyue_yime_mac
+```
+
+漏掉 `flypy.*.bin` 会导致 `flypy` 词典加载失败、候选不正确。
+
+## 用户数据目录说明
+
+`~/Library/Yime` 中常用的文件：
+
+| 文件/目录 | 说明 |
+|---|---|
+| `squirrel.custom.yaml` | YiMe 的底座外观配置（沿用 `squirrel` 配置名） |
+| `default.custom.yaml` | 方案列表、标点、按键绑定等全局配置 |
+| `flypy.custom.yaml` | 小鹤音形配置（`字/码`、隐藏首候选） |
+| `double_pinyin_flypy.custom.yaml` | 小鹤双拼配置（展开候选框、辅码源等） |
+| `rime_ice.custom.yaml` | 雾凇拼音配置（展开候选框、开关等） |
+| `lua/flypy_shape_comment.lua` | 双拼辅码形码提示滤镜 |
+| `scripts/update-rime-ice.sh` | 词库更新脚本 |
+| `backups/rime-ice-update-*` | 词库更新前的自动备份 |
+
+修改 `*.custom.yaml` 后，在菜单点击「重新部署」（或重新选择方案/重启 YiMe）使其生效。
+
+## 卸载与回滚
+
+```bash
+killall YiMe 2>/dev/null || true
+sudo rm -rf "/Library/Input Methods/YiMe.app"
+# 如需一并删除用户数据（可选）：
+# rm -rf ~/Library/Yime
+```
+
+然后注销重新登录。官方 `/Library/Input Methods/Squirrel.app` 与 `~/Library/Rime` 全程不受影响，可随时切回官方 Squirrel。
+
+- 代码回滚：`git checkout` 到任意历史提交；
+- 词库回滚：使用 `~/Library/Yime/backups/rime-ice-update-<时间戳>/` 中的备份。
+
+## 目录结构（源码）
+
+| 路径 | 说明 |
+|---|---|
+| `sources/` | Swift 源码（`SquirrelInputController.swift`、`SquirrelPanel.swift`、`SquirrelView.swift`、`SquirrelTheme.swift`、`SquirrelApplicationDelegate.swift` 等） |
+| `resources/` | `Info.plist`、`InfoPlist.xcstrings`、`Localizable.xcstrings`、图标 |
+| `librime/` | librime 子模块（预编译二进制与头文件） |
+| `plum/` | 输入方案/数据依赖 |
+| `scripts/`、`package/`、`Makefile` | 构建与打包脚本 |
+
+新增主要逻辑：
+
+- 小鹤音形隐藏首候选、方案菜单 `字/码`：`SquirrelTheme.swift`、`SquirrelPanel.swift`、`SquirrelInputController.swift`；
+- 双拼/全拼展开候选框：`SquirrelInputController.swift`、`SquirrelPanel.swift`；
+- 右键菜单「更新词库…」与进度窗口：`SquirrelInputController.swift`、`SquirrelApplicationDelegate.swift`、`Localizable.xcstrings`；
+- 中文名本地化：`InfoPlist.xcstrings`、`Localizable.xcstrings`。
+
+## 许可与致谢
+
+本项目基于 [rime/squirrel](https://github.com/rime/squirrel) 与 [Rime 输入法引擎](https://rime.im)（GPLv3），保留上游版权与许可；本分支的修改同样遵循 GPLv3，详见源码目录中的 `LICENSE.txt`。
+
+感谢 RIME Developers、Squirrel、librime、鼠须管及各开源输入方案作者的长期工作。
