@@ -160,3 +160,13 @@ $TMPDIR/rime.squirrel 目录 mtime 前后均为 1798455643（官方 Squirrel 未
   - librime 查询验证：`flypy d` → 的/打；双拼 `ni`` → 你[rx]/尼[ub]…；全拼 `nihao` → 你好…；方案菜单显示 `小鹤音形 / 中／简／字 / 小鹤双拼 / 雾凇拼音`；
   - 测试 app 已退出；真实 `~/Library/Yime` 未被修改。
 - 说明：首次启动在数据下载完成前会先尝试一次部署，日志中会出现缺少词典的暂时性报错；下载完成后的部署会重新构建成功（已由 build 输出与查询结果验证）。
+
+## 8. r4：首次启动下载源回退与默认网络实测（2026-12-28）
+
+- 背景：r3 首次启动默认从 GitHub Release 下载 `YiMe-data.zip`，本机 `curl` 直连 `github.com` 超时；改为按顺序尝试 jsDelivr CDN（仓库 `dist/YiMe-data.zip`）→ ghproxy.net → GitHub Release，`YIME_DATA_URL` 可覆盖。
+- 自动测试（临时用户目录，不传 `YIME_DATA_URL`，使用默认源）：
+  - `YIME_USER_DIR=/tmp/yime-fresh-user2` 启动构建的 YiMe.app；
+  - `update-rime-ice.sh` 首选 `https://cdn.jsdelivr.net/gh/QuYue/YiMe@yime/dist/YiMe-data.zip?v=yime-1.1.2-r4` 下载成功（HTTP 200，1,541,620 bytes），随后雾凇词库从南京大学镜像下载成功；
+  - `/tmp/yime-fresh-user2` 自动生成配置、`build/` 三套方案（`flypy.table.bin`、`rime_ice.table.bin`、`double_pinyin_flypy.prism.bin` 等）、`cn_dicts/` 等；首次启动进度窗口流程正常；
+  - 测试 app 已退出，真实 `~/Library/Yime` 未被修改。
+- 结论：在 GitHub 直连受限的网络下，首次启动仍可完成三套方案配置与构建；发布 r4 作为最新版本，r3 标记为历史（已撤回/不推荐）。
