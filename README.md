@@ -125,6 +125,21 @@ RIME_DIR="$HOME/Library/Yime" bash ~/Library/Yime/scripts/update-rime-ice.sh --a
 > - `CFBundleIdentifier` 必须包含 `.inputmethod.` 段，否则 `TISRegisterInputSource` 返回成功但输入源列表里找不到；
 > - `InputMethodConnectionName` 必须是 `<BundleIdentifier>_Connection`，否则 `imklaunchagent` 会拒绝连接，切换后按键无反应。
 
+## 下载安装（Apple Silicon）
+
+当前 Release 提供 **Apple Silicon（arm64 / M 系列芯片）** 的 `.pkg` 安装包：
+
+- Release 页面：https://github.com/QuYue/YiMe/releases/latest
+- 附件：`YiMe-yime-1.1.2-r2-macos-arm64.pkg`（约 27 MB）和对应的 `.sha256` 校验文件；
+- 校验（可选）：下载后执行 `shasum -a 256 YiMe-yime-1.1.2-r2-macos-arm64.pkg`，与`.sha256`/Release 说明中的值比对；
+- 安装：双击 `.pkg` → 输入管理员密码；会安装到 `/Library/Input Methods/YiMe.app` 并自动注册/启用输入源；随后从菜单栏输入法菜单选择 YiMe；
+- **Gatekeeper 提示**：当前安装包为 ad-hoc 签名、**没有 Developer ID 签名和 Apple 公证**。若系统提示“无法打开”或“未验证的开发者”，可：
+  - 在 Finder 中右键 `.pkg` → 打开；或
+  - 在终端执行 `xattr -dr com.apple.quarantine ~/Downloads/YiMe-yime-1.1.2-r2-macos-arm64.pkg` 后再双击；
+  - 必要时到「系统设置 → 隐私与安全性」允许打开。
+- 首次安装/覆盖安装后，若某些已打开的应用里按键无反应，请重启该应用或注销重新登录（IMK 端点缓存）。
+- **架构**：当前 Release 安装包仅支持 arm64（Apple Silicon）；未提供 Intel/x86_64 安装包，其他架构需从源码构建。
+
 ## 构建
 
 以下命令在 Squirrel 源码根目录执行；若使用项目工作区，源码目录为 `YiMe/upstream/squirrel/`。
