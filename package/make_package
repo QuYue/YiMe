@@ -1,7 +1,7 @@
 #!/bin/bash
 
 DERIVED_DATA_PATH=$1
-BUNDLE_IDENTIFIER='com.quyue.yime'
+BUNDLE_IDENTIFIER='com.quyue.inputmethod.yime'
 INSTALL_LOCATION='/Library/Input Methods'
 
 cd "$(dirname $0)"

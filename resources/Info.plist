@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>TISInputSourceID</key>
-	<string>com.quyue.yime</string>
+	<string>com.quyue.inputmethod.yime</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleExecutable</key>
@@ -28,10 +28,10 @@
 	<dict>
 		<key>tsInputModeListKey</key>
 		<dict>
-			<key>com.quyue.yime.Hans</key>
+			<key>com.quyue.inputmethod.yime.Hans</key>
 			<dict>
 				<key>TISInputSourceID</key>
-				<string>com.quyue.yime.Hans</string>
+				<string>com.quyue.inputmethod.yime.Hans</string>
 				<key>TISIntendedLanguage</key>
 				<string>zh-Hans</string>
 				<key>tsInputModeAlternateMenuIconFileKey</key>
@@ -56,10 +56,10 @@
 				<key>tsInputModeScriptKey</key>
 				<string>smUnicodeScript</string>
 			</dict>
-			<key>com.quyue.yime.Hant</key>
+			<key>com.quyue.inputmethod.yime.Hant</key>
 			<dict>
 				<key>TISInputSourceID</key>
-				<string>com.quyue.yime.Hant</string>
+				<string>com.quyue.inputmethod.yime.Hant</string>
 				<key>TISIntendedLanguage</key>
 				<string>zh-Hant</string>
 				<key>tsInputModeAlternateMenuIconFileKey</key>
@@ -87,12 +87,12 @@
 		</dict>
 		<key>tsVisibleInputModeOrderedArrayKey</key>
 		<array>
-			<string>com.quyue.yime.Hans</string>
-			<string>com.quyue.yime.Hant</string>
+			<string>com.quyue.inputmethod.yime.Hans</string>
+			<string>com.quyue.inputmethod.yime.Hant</string>
 		</array>
 	</dict>
 	<key>InputMethodConnectionName</key>
-	<string>YiMe_Connection</string>
+	<string>com.quyue.inputmethod.yime_Connection</string>
 	<key>InputMethodServerControllerClass</key>
 	<string>YiMe.SquirrelInputController</string>
 	<key>InputMethodServerDelegateClass</key>

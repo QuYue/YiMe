@@ -650,7 +650,7 @@
 					"$(OTHER_CPLUSPLUSFLAGS_QUOTED_FOR_TARGET_2)",
 				);
 				OTHER_LDFLAGS = "-lrime.1";
-				PRODUCT_BUNDLE_IDENTIFIER = com.quyue.yime;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quyue.inputmethod.yime;
 				PRODUCT_NAME = YiMe;
 				SDKROOT = macosx;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -704,7 +704,7 @@
 					"$(OTHER_CPLUSPLUSFLAGS_QUOTED_FOR_TARGET_2)",
 				);
 				OTHER_LDFLAGS = "-lrime.1";
-				PRODUCT_BUNDLE_IDENTIFIER = com.quyue.yime;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quyue.inputmethod.yime;
 				PRODUCT_NAME = YiMe;
 				SDKROOT = macosx;
 				SWIFT_EMIT_LOC_STRINGS = YES;

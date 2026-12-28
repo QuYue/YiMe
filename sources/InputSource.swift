@@ -11,8 +11,8 @@ import InputMethodKit
 final class SquirrelInstaller {
   enum InputMode: String, CaseIterable {
     static let primary = Self.hans
-    case hans = "com.quyue.yime.Hans"
-    case hant = "com.quyue.yime.Hant"
+    case hans = "com.quyue.inputmethod.yime.Hans"
+    case hant = "com.quyue.inputmethod.yime.Hant"
   }
   private lazy var inputSources: [String: TISInputSource] = {
     var inputSources = [String: TISInputSource]()
