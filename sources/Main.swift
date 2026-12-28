@@ -33,7 +33,7 @@ struct SquirrelApp {
           runningSquirrels.forEach { $0.terminate() }
           return true
         case "--reload":
-          DistributedNotificationCenter.default().postNotificationName(.init("YiMeReloadNotification"), object: nil)
+          DistributedNotificationCenter.default().postNotificationName(.init("YiMeReloadNotification"), object: nil, userInfo: nil, deliverImmediately: true)
           return true
         case "--register-input-source", "--install":
           installer.register()
@@ -76,7 +76,7 @@ struct SquirrelApp {
           _ = rimeAPI.deploy()
           return true
         case "--sync":
-          DistributedNotificationCenter.default().postNotificationName(.init("YiMeSyncNotification"), object: nil)
+          DistributedNotificationCenter.default().postNotificationName(.init("YiMeSyncNotification"), object: nil, userInfo: nil, deliverImmediately: true)
           return true
         case "--help":
           print(helpDoc)
