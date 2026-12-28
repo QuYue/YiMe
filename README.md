@@ -2,7 +2,7 @@
 
 **YueMing Input Method Engine**
 
-YiMe（中文名：**岳明输入法**）是运行在 macOS 上的中文输入法，基于 [鼠鬚管 / Squirrel 1.1.2](https://github.com/rime/squirrel) 与 [Rime 输入法引擎](https://rime.im) 维护的个人分支。
+YiMe（中文名：**岳明输入法**）是**专门为小鹤输入法服务的 macOS 中文输入法**，基于 [鼠鬚管 / Squirrel 1.1.2](https://github.com/rime/squirrel) 与 [Rime 输入法引擎](https://rime.im) 维护的个人分支。共内置三种输入方案：**小鹤音形**、**小鹤双拼**、**雾凇拼音（全拼）**——前两者对应小鹤输入法的音形与双拼形态，雾凇拼音用于全拼场景。
 
 - 英文界面显示 **YiMe**，中文界面显示 **岳明输入法**（繁中：岳明輸入法）；
 - app 文件名、可执行名与 Bundle ID 仍为 `YiMe` / `com.quyue.inputmethod.yime`；
@@ -10,6 +10,15 @@ YiMe（中文名：**岳明输入法**）是运行在 macOS 上的中文输入�
 - 无 Sparkle、无自动更新，是否更新完全由你决定。
 
 **当前版本**：`yime-1.1.2-r2`（版本标签规则：`yime-<上游版本>-rN`，上游基线 Squirrel 1.1.2）。
+
+### 三种输入方案
+
+| 方案 | schema id | 定位 |
+|---|---|---|
+| 小鹤音形 | `flypy` | 小鹤音形码（音码 + 形码）；行内首选、隐藏首候选、方案菜单「字 / 码」、`` ` `` 补全码、候选框展开 |
+| 小鹤双拼 | `double_pinyin_flypy` | 小鹤双拼 + 雾凇词库；`` ` `` 小鹤形辅码筛选与形码提示；候选框展开 |
+| 雾凇拼音（全拼） | `rime_ice` | 全拼 + 雾凇词库；与双拼共用词库；候选框展开 |
+
 
 ## 功能
 
