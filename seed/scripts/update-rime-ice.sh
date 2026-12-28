@@ -11,7 +11,16 @@ DST="${RIME_DIR:-$HOME/Library/Yime}"
 MODE="dry-run"
 RELOAD=0
 RIME_URL="${UPDATE_URL:-https://mirror.nju.edu.cn/github-release/iDvel/rime-ice/LatestRelease/full.zip}"
-DATA_URL="${YIME_DATA_URL:-https://github.com/QuYue/YiMe/releases/latest/download/YiMe-data.zip}"
+DATA_URL_OVERRIDE="${YIME_DATA_URL:-}"
+if [[ -n "$DATA_URL_OVERRIDE" ]]; then
+  DATA_URLS=("$DATA_URL_OVERRIDE")
+else
+  DATA_URLS=(
+    "https://cdn.jsdelivr.net/gh/QuYue/YiMe@yime/dist/YiMe-data.zip?v=yime-1.1.2-r4"
+    "https://ghproxy.net/https://github.com/QuYue/YiMe/releases/latest/download/YiMe-data.zip"
+    "https://github.com/QuYue/YiMe/releases/latest/download/YiMe-data.zip"
+  )
+fi
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 PROGRESS_FILE="${YIME_UPDATE_PROGRESS:-}"
@@ -34,7 +43,7 @@ download_with_progress() {
   local total pid size pct
   progress "$stage" 0
   total=$(/usr/bin/curl -sIL --max-time 30 "$url" 2>/dev/null | tr -d '\r' | awk 'tolower($1)=="content-length:"{v=$2} END{print v+0}')
-  /usr/bin/curl -fsSL --max-time 300 --retry 2 -o "$dest" "$url" &
+  /usr/bin/curl -fsSL --connect-timeout 10 --max-time 300 --retry 2 -o "$dest" "$url" &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     if [[ -s "$dest" && "${total:-0}" -gt 0 ]]; then
@@ -46,9 +55,26 @@ download_with_progress() {
     sleep 0.2
   done
   if ! wait "$pid"; then
-    fail "下载失败：$url"
+    return 1
   fi
   progress "$stage" 100
+  return 0
+}
+
+download_first_available() {
+  local dest="$1" stage="$2"
+  shift 2
+  local url
+  for url in "$@"; do
+    echo "尝试下载: $url"
+    if download_with_progress "$url" "$dest" "$stage"; then
+      return 0
+    fi
+    echo "该来源失败，尝试下一个..."
+    rm -f "$dest"
+    progress "$stage" 0
+  done
+  fail "下载失败：所有来源均不可用"
 }
 
 while [[ $# -gt 0 ]]; do
@@ -65,7 +91,7 @@ mkdir -p "$DST" 2>/dev/null || fail "无法创建 YiMe 数据目录: $DST"
 
 progress prepare 0
 echo "[$(date '+%F %T')] 更新 YiMe 数据（小鹤音形 + 雾凇词库）"
-echo "音形数据: $DATA_URL"
+echo "音形数据: ${DATA_URLS[*]}"
 echo "雾凇词库: $RIME_URL"
 echo "目标:     $DST"
 echo "模式:     $MODE"
@@ -73,7 +99,7 @@ echo
 
 echo "== 1/2 小鹤音形数据 =="
 DATA_ZIP="$TMP/YiMe-data.zip"
-download_with_progress "$DATA_URL" "$DATA_ZIP" "flypy-download"
+download_first_available "$DATA_ZIP" "flypy-download" "${DATA_URLS[@]}"
 echo "下载完成。"
 progress flypy-verify ""
 if ! /usr/bin/unzip -q "$DATA_ZIP" -d "$TMP/yime-data"; then
@@ -107,7 +133,9 @@ fi
 
 echo "== 2/2 雾凇词库 =="
 RIME_ZIP="$TMP/rime-ice.zip"
-download_with_progress "$RIME_URL" "$RIME_ZIP" "download"
+if ! download_with_progress "$RIME_URL" "$RIME_ZIP" "download"; then
+  fail "雾凇词库下载失败：$RIME_URL"
+fi
 echo "下载完成。"
 progress verify ""
 if ! /usr/bin/unzip -q "$RIME_ZIP" -d "$TMP/rime-ice"; then

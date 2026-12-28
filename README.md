@@ -9,7 +9,7 @@ YiMe（中文名：**岳明输入法**）是**专门为小鹤输入法服务的 
 - 独立数据目录 `~/Library/Yime`，与官方鼠须管 `/Library/Input Methods/Squirrel.app`、`~/Library/Rime` 完全隔离；
 - 无 Sparkle、无自动更新，是否更新完全由你决定。
 
-**当前版本**：`yime-1.1.2-r3`（版本标签规则：`yime-<上游版本>-rN`，上游基线 Squirrel 1.1.2）。
+**当前版本**：`yime-1.1.2-r4`（版本标签规则：`yime-<上游版本>-rN`，上游基线 Squirrel 1.1.2）。
 
 ### 三种输入方案
 
@@ -83,9 +83,9 @@ patch:
 
 1. App 把内置的**配置种子**（三套方案 schema/custom、Lua 滤镜、符号表等，约 1.1MB）复制到 `~/Library/Yime`；若已有用户配置则跳过，不覆盖；
 2. 检测到缺少词库数据时，自动弹出「首次启动设置」进度窗口（阶段文字 + 进度条 + 下载百分比）；
-3. 从 GitHub Release 下载小鹤音形数据 `YiMe-data.zip`（约 1.5MB：`flypy.*.bin` 编译词典、`flypy_shape`/`flypydz` 表、`flypy_sys/full` 等），解压写入 `~/Library/Yime`；
+3. 下载小鹤音形数据 `YiMe-data.zip`（约 1.5MB：`flypy.*.bin` 编译词典、`flypy_shape`/`flypydz` 表、`flypy_sys/full` 等），解压写入 `~/Library/Yime`；按顺序尝试 jsDelivr CDN、ghproxy 镜像、GitHub Release 直连，任一可用即可；
 4. 从南京大学镜像下载雾凇词库 `full.zip`（约 15MB），解压同步 `cn_dicts/`、`en_dicts/`、`opencc/` 和 `rime_ice.dict.yaml`、`melt_eng.dict.yaml`、`radical_pinyin.dict.yaml`、`custom_phrase.txt`；
-5. 完成后自动部署，方案菜单出现 **小鹤音形 / 小鹤双拼 / 雾凇拼音**。首次下载需要联网（GitHub Release + 南京大学镜像）；失败可重试，或稍后右键「更新词库…」。
+5. 完成后自动部署，方案菜单出现 **小鹤音形 / 小鹤双拼 / 雾凇拼音**。首次下载需要联网（小鹤音形数据走 jsDelivr / ghproxy / GitHub Release，雾凇词库走南京大学镜像）；失败可重试，或稍后右键「更新词库…」。
 
 右键输入法图标 →「更新词库…」会重新执行同一套数据更新（小鹤音形数据 + 雾凇词库），之前自动备份雾凇词库到 `~/Library/Yime/backups/rime-ice-update-<时间戳>/`，不改动 `*.custom.yaml`、schema、用户词库/词频；成功后自动重新部署，成功窗口约 4 秒后自动关闭，失败时保留窗口并提示查看 `update-rime-ice.log`。
 
@@ -131,13 +131,13 @@ RIME_DIR="$HOME/Library/Yime" bash ~/Library/Yime/scripts/update-rime-ice.sh --a
 当前 Release 提供 **Apple Silicon（arm64 / M 系列芯片）** 的 `.pkg` 安装包：
 
 - Release 页面：https://github.com/QuYue/YiMe/releases/latest
-- 附件：`YiMe-yime-1.1.2-r3-macos-arm64.pkg`（约 28 MB）和对应的 `.sha256` 校验文件；首次启动还会自动下载 `YiMe-data.zip`（约 1.5MB）与雾凇词库（约 15MB）；
-- 校验（可选）：下载后执行 `shasum -a 256 YiMe-yime-1.1.2-r3-macos-arm64.pkg`，与`.sha256`/Release 说明中的值比对；
+- 附件：`YiMe-yime-1.1.2-r4-macos-arm64.pkg`（约 28 MB）和对应的 `.sha256` 校验文件；首次启动还会自动下载 `YiMe-data.zip`（约 1.5MB）与雾凇词库（约 15MB）；
+- 校验（可选）：下载后执行 `shasum -a 256 YiMe-yime-1.1.2-r4-macos-arm64.pkg`，与`.sha256`/Release 说明中的值比对；
 - 安装：双击 `.pkg` → 输入管理员密码；会安装到 `/Library/Input Methods/YiMe.app` 并自动注册/启用输入源；随后从菜单栏输入法菜单选择 YiMe；
-- **首次启动**：安装包自带三套方案的配置种子（不含大词库/用户词频/个人词库）；首次选择 YiMe 时会显示进度窗口，自动下载小鹤音形数据（`YiMe-data.zip`，GitHub Release）与雾凇词库（`full.zip`，南京大学镜像），完成后自动部署，直接得到三个输入方案。后续更新可右键「更新词库…」；
+- **首次启动**：安装包自带三套方案的配置种子（不含大词库/用户词频/个人词库）；首次选择 YiMe 时会显示进度窗口，自动下载小鹤音形数据（`YiMe-data.zip`，jsDelivr CDN / GitHub 镜像回退）与雾凇词库（`full.zip`，南京大学镜像），完成后自动部署，直接得到三个输入方案。后续更新可右键「更新词库…」；
 - **Gatekeeper 提示**：当前安装包为 ad-hoc 签名、**没有 Developer ID 签名和 Apple 公证**。若系统提示“无法打开”或“未验证的开发者”，可：
   - 在 Finder 中右键 `.pkg` → 打开；或
-  - 在终端执行 `xattr -dr com.apple.quarantine ~/Downloads/YiMe-yime-1.1.2-r3-macos-arm64.pkg` 后再双击；
+  - 在终端执行 `xattr -dr com.apple.quarantine ~/Downloads/YiMe-yime-1.1.2-r4-macos-arm64.pkg` 后再双击；
   - 必要时到「系统设置 → 隐私与安全性」允许打开。
 - 首次安装/覆盖安装后，若某些已打开的应用里按键无反应，请重启该应用或注销重新登录（IMK 端点缓存）。
 - **架构**：当前 Release 安装包仅支持 arm64（Apple Silicon）；未提供 Intel/x86_64 安装包，其他架构需从源码构建。
@@ -160,6 +160,8 @@ codesign --verify --deep --strict "$APP"
 ```
 
 ## 发布打包（维护者）
+
+> 小鹤音形数据包同时保留在仓库 `dist/YiMe-data.zip`，首次启动优先从 jsDelivr CDN 获取（国内网络可达），并以 ghproxy 与 GitHub Release 作为回退；雾凇词库始终从南京大学镜像下载。
 
 ```bash
 # 生成 app（内置配置种子）→ pkg

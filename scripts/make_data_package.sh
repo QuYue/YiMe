@@ -21,4 +21,7 @@ done
 mkdir -p "$(dirname "$OUT")"
 rm -f "$OUT"
 ( cd "$TMP" && /usr/bin/zip -r -X "$OUT" . -x '.*' >/dev/null )
+mkdir -p "$ROOT/dist"
+cp "$OUT" "$ROOT/dist/YiMe-data.zip"
 echo "已生成: $OUT"
+echo "已同步: $ROOT/dist/YiMe-data.zip"
