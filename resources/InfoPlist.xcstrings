@@ -72,7 +72,7 @@
         }
       }
     },
-    "com.quyue.yime": {
+    "com.quyue.inputmethod.yime": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -95,7 +95,7 @@
         }
       }
     },
-    "com.quyue.yime.Hans": {
+    "com.quyue.inputmethod.yime.Hans": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -118,7 +118,7 @@
         }
       }
     },
-    "com.quyue.yime.Hant": {
+    "com.quyue.inputmethod.yime.Hant": {
       "extractionState": "manual",
       "localizations": {
         "en": {
