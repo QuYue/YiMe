@@ -18,6 +18,14 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
   var enableNotifications = false
   var styleNeedsReload = false
   private var lexiconUpdateProcess: Process?
+  private var lexiconUpdateWindow: NSWindow?
+  private var lexiconUpdateStatusLabel: NSTextField?
+  private var lexiconUpdatePercentLabel: NSTextField?
+  private var lexiconUpdateProgressBar: NSProgressIndicator?
+  private var lexiconUpdateTimer: Timer?
+  private var lexiconUpdateAutoCloseTimer: Timer?
+  private var lexiconUpdateProgressURL: URL?
+  private var lexiconUpdateLastStage = ""
 
   func applicationWillFinishLaunching(_ notification: Notification) {
     panel = SquirrelPanel(position: .zero)
@@ -46,12 +54,16 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
 
   func updateLexicon() {
     if let process = lexiconUpdateProcess, process.isRunning {
+      lexiconUpdateWindow?.makeKeyAndOrderFront(nil)
       Self.showMessage(msgText: NSLocalizedString("Lexicon update is already running.", comment: "Lexicon update"))
       return
     }
     let scriptURL = SquirrelApp.userDir.appendingPathComponent("scripts/update-rime-ice.sh")
     guard FileManager.default.fileExists(atPath: scriptURL.path) else {
-      Self.showMessage(msgText: String(format: NSLocalizedString("Update script not found: %@", comment: "Lexicon update"), scriptURL.path))
+      let alert = NSAlert()
+      alert.messageText = NSLocalizedString("Update Lexicon", comment: "Lexicon update alert")
+      alert.informativeText = String(format: NSLocalizedString("Update script not found: %@", comment: "Lexicon update"), scriptURL.path)
+      alert.runModal()
       return
     }
     NSApp.activate(ignoringOtherApps: true)
@@ -63,11 +75,17 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
     guard alert.runModal() == .alertFirstButtonReturn else { return }
 
     let logURL = SquirrelApp.logDir.appendingPathComponent("update-rime-ice.log")
+    let progressURL = SquirrelApp.logDir.appendingPathComponent("update-progress.txt")
     do {
       try FileManager.default.createDirectory(at: SquirrelApp.logDir, withIntermediateDirectories: true)
       if !FileManager.default.fileExists(atPath: logURL.path) {
         FileManager.default.createFile(atPath: logURL.path, contents: nil)
       }
+      try? FileManager.default.removeItem(at: progressURL)
+      lexiconUpdateProgressURL = progressURL
+      lexiconUpdateLastStage = ""
+      showLexiconUpdateWindow()
+      setLexiconUpdateStatus(NSLocalizedString("Preparing to update dictionaries...", comment: "Lexicon update"), indeterminate: true)
       let logHandle = try FileHandle(forWritingTo: logURL)
       try logHandle.truncate(atOffset: 0)
       try logHandle.write(contentsOf: Data("[\(Date())] update lexicon started\n".utf8))
@@ -76,6 +94,7 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
       process.arguments = [scriptURL.path, "--apply"]
       var environment = ProcessInfo.processInfo.environment
       environment["RIME_DIR"] = SquirrelApp.userDir.path
+      environment["YIME_UPDATE_PROGRESS"] = progressURL.path
       process.environment = environment
       process.standardOutput = logHandle
       process.standardError = logHandle
@@ -83,10 +102,15 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
         try? logHandle.close()
         DispatchQueue.main.async {
           self?.lexiconUpdateProcess = nil
+          self?.stopLexiconPolling()
           if proc.terminationStatus == 0 {
+            self?.setLexiconUpdateStatus(NSLocalizedString("Lexicon updated. Redeploying...", comment: "Lexicon update"), indeterminate: true)
+            self?.lexiconUpdateWindow?.displayIfNeeded()
             Self.showMessage(msgText: NSLocalizedString("Lexicon updated. Redeploying...", comment: "Lexicon update"))
             self?.deploy()
+            self?.finishLexiconUpdate(success: true)
           } else {
+            self?.finishLexiconUpdate(success: false)
             Self.showMessage(msgText: NSLocalizedString("Lexicon update failed. Check Logs... (update-rime-ice.log).", comment: "Lexicon update"))
           }
         }
@@ -94,9 +118,142 @@ final class SquirrelApplicationDelegate: NSObject, NSApplicationDelegate {
       lexiconUpdateProcess = process
       Self.showMessage(msgText: NSLocalizedString("Updating dictionaries...", comment: "Lexicon update"))
       try process.run()
+      startLexiconPolling()
     } catch {
       lexiconUpdateProcess = nil
+      stopLexiconPolling()
+      finishLexiconUpdate(success: false)
       Self.showMessage(msgText: "\(NSLocalizedString("Lexicon update failed. Check Logs... (update-rime-ice.log).", comment: "Lexicon update")) \(error.localizedDescription)")
+    }
+  }
+
+  private func showLexiconUpdateWindow() {
+    stopLexiconPolling()
+    lexiconUpdateAutoCloseTimer?.invalidate()
+    lexiconUpdateAutoCloseTimer = nil
+    lexiconUpdateWindow?.orderOut(nil)
+
+    let contentRect = NSRect(x: 0, y: 0, width: 460, height: 100)
+    let window = NSWindow(contentRect: contentRect, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    window.title = NSLocalizedString("Update Lexicon", comment: "Lexicon update alert")
+    window.isReleasedWhenClosed = false
+    window.level = .floating
+    window.center()
+    window.standardWindowButton(.closeButton)?.isEnabled = false
+
+    let content = NSView(frame: contentRect)
+    let status = NSTextField(labelWithString: "")
+    status.frame = NSRect(x: 24, y: 64, width: 330, height: 20)
+    status.autoresizingMask = [.width]
+    status.lineBreakMode = .byTruncatingTail
+    status.font = NSFont.systemFont(ofSize: 13)
+    let percent = NSTextField(labelWithString: "")
+    percent.frame = NSRect(x: 356, y: 64, width: 80, height: 20)
+    percent.alignment = .right
+    percent.autoresizingMask = [.minXMargin]
+    percent.font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+    let bar = NSProgressIndicator(frame: NSRect(x: 24, y: 32, width: 412, height: 18))
+    bar.style = .bar
+    bar.isIndeterminate = true
+    bar.minValue = 0
+    bar.maxValue = 100
+    bar.startAnimation(nil)
+    content.addSubview(status)
+    content.addSubview(percent)
+    content.addSubview(bar)
+    window.contentView = content
+
+    lexiconUpdateWindow = window
+    lexiconUpdateStatusLabel = status
+    lexiconUpdatePercentLabel = percent
+    lexiconUpdateProgressBar = bar
+    NSApp.activate(ignoringOtherApps: true)
+    window.makeKeyAndOrderFront(nil)
+  }
+
+  private func setLexiconUpdateStatus(_ text: String, percent: Int? = nil, indeterminate: Bool) {
+    lexiconUpdateStatusLabel?.stringValue = text
+    guard let bar = lexiconUpdateProgressBar, let percentLabel = lexiconUpdatePercentLabel else { return }
+    if indeterminate {
+      percentLabel.stringValue = ""
+      if !bar.isIndeterminate {
+        bar.isIndeterminate = true
+      }
+      bar.startAnimation(nil)
+    } else {
+      bar.stopAnimation(nil)
+      bar.isIndeterminate = false
+      bar.doubleValue = Double(percent ?? 0)
+      percentLabel.stringValue = percent.map { "\($0)%" } ?? ""
+    }
+  }
+
+  private func startLexiconPolling() {
+    stopLexiconPolling()
+    let timer = Timer(timeInterval: 0.15, repeats: true) { [weak self] _ in
+      self?.refreshLexiconProgress()
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    lexiconUpdateTimer = timer
+  }
+
+  private func stopLexiconPolling() {
+    lexiconUpdateTimer?.invalidate()
+    lexiconUpdateTimer = nil
+  }
+
+  private func refreshLexiconProgress() {
+    guard let url = lexiconUpdateProgressURL,
+          let raw = try? String(contentsOf: url, encoding: .utf8) else { return }
+    let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !line.isEmpty else { return }
+    let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+    let stage = parts.first ?? ""
+    let percent = parts.count > 1 ? Int(parts[1]) : nil
+    if stage == lexiconUpdateLastStage, stage == "download" {
+      if let percent = percent {
+        setLexiconUpdateStatus(NSLocalizedString("Downloading rime-ice dictionaries...", comment: "Lexicon update"), percent: percent, indeterminate: false)
+      }
+      return
+    }
+    lexiconUpdateLastStage = stage
+    switch stage {
+    case "prepare":
+      setLexiconUpdateStatus(NSLocalizedString("Preparing to update dictionaries...", comment: "Lexicon update"), indeterminate: true)
+    case "download":
+      if let percent = percent {
+        setLexiconUpdateStatus(NSLocalizedString("Downloading rime-ice dictionaries...", comment: "Lexicon update"), percent: percent, indeterminate: false)
+      } else {
+        setLexiconUpdateStatus(NSLocalizedString("Downloading rime-ice dictionaries...", comment: "Lexicon update"), indeterminate: true)
+      }
+    case "verify":
+      setLexiconUpdateStatus(NSLocalizedString("Verifying dictionary package...", comment: "Lexicon update"), indeterminate: true)
+    case "backup":
+      setLexiconUpdateStatus(NSLocalizedString("Backing up current dictionaries...", comment: "Lexicon update"), indeterminate: true)
+    case "sync":
+      setLexiconUpdateStatus(NSLocalizedString("Syncing dictionary files...", comment: "Lexicon update"), indeterminate: true)
+    case "done":
+      setLexiconUpdateStatus(NSLocalizedString("Lexicon updated. Redeploying...", comment: "Lexicon update"), indeterminate: true)
+    case "error":
+      setLexiconUpdateStatus(NSLocalizedString("Dictionary update failed.", comment: "Lexicon update"), indeterminate: false)
+    default:
+      break
+    }
+  }
+
+  private func finishLexiconUpdate(success: Bool) {
+    lexiconUpdateWindow?.standardWindowButton(.closeButton)?.isEnabled = true
+    if success {
+      setLexiconUpdateStatus(NSLocalizedString("Dictionary update complete.", comment: "Lexicon update"), percent: 100, indeterminate: false)
+      lexiconUpdateWindow?.makeKeyAndOrderFront(nil)
+      lexiconUpdateWindow?.displayIfNeeded()
+      lexiconUpdateAutoCloseTimer?.invalidate()
+      lexiconUpdateAutoCloseTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in
+        self?.lexiconUpdateWindow?.orderOut(nil)
+      }
+    } else {
+      setLexiconUpdateStatus(NSLocalizedString("Lexicon update failed. Check Logs... (update-rime-ice.log).", comment: "Lexicon update"), indeterminate: false)
+      lexiconUpdateWindow?.makeKeyAndOrderFront(nil)
     }
   }
 

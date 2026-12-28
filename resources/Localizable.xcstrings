@@ -411,6 +411,125 @@
           }
         }
       }
+    },
+    "Preparing to update dictionaries...": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备更新词库…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在準備更新詞庫…"
+          }
+        }
+      }
+    },
+    "Downloading rime-ice dictionaries...": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载雾凇词库…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下載霧凇詞庫…"
+          }
+        }
+      }
+    },
+    "Verifying dictionary package...": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在校验词库包…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在校驗詞庫包…"
+          }
+        }
+      }
+    },
+    "Backing up current dictionaries...": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在备份当前词库…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在備份目前詞庫…"
+          }
+        }
+      }
+    },
+    "Syncing dictionary files...": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在同步词库文件…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在同步詞庫檔案…"
+          }
+        }
+      }
+    },
+    "Dictionary update complete.": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词库更新完成。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詞庫更新完成。"
+          }
+        }
+      }
+    },
+    "Dictionary update failed.": {
+      "comment": "Lexicon update",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词库更新失败。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詞庫更新失敗。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
