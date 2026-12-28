@@ -7,12 +7,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="/Library/Input Methods/YiMe.app"
 APP=""
 SELECT=0
+CHECK=0
 
 usage() {
   cat <<'USAGE'
-用法: ./scripts/install.sh [--app APP路径] [--select]
+用法: ./scripts/install.sh [--app APP路径] [--select] [--check]
   --app PATH   指定 YiMe.app 路径（默认 build/Build/Products/Release/YiMe.app）
   --select     安装后立即切换为 YiMe（默认只注册并启用，不打断当前输入法）
+  --check      只做校验，不安装
   -h, --help   显示本帮助
 USAGE
 }
@@ -21,6 +23,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --app) [[ $# -ge 2 ]] || { echo "--app 需要路径" >&2; exit 1; }; APP="$2"; shift 2 ;;
     --select) SELECT=1; shift ;;
+    --check) CHECK=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "未知参数: $1" >&2; usage >&2; exit 1 ;;
   esac
@@ -63,7 +66,20 @@ echo "源 app:   $APP"
 echo "安装目标: $DEST"
 echo "登录用户: $LOGIN_USER"
 
+if [[ "$CHECK" == "1" ]]; then
+  echo "校验通过（--check，不安装）。"
+  exit 0
+fi
+
 if [[ $EUID -eq 0 ]]; then SUDO=(); else SUDO=(sudo); fi
+
+run_as_user() {
+  if [[ $EUID -eq 0 ]]; then
+    if [[ "$LOGIN_USER" == "root" ]]; then "$@"; else /usr/bin/sudo -u "$LOGIN_USER" "$@"; fi
+  else
+    sudo -u "$LOGIN_USER" "$@"
+  fi
+}
 
 killall YiMe 2>/dev/null || true
 "${SUDO[@]}" rm -rf "$DEST"
@@ -73,10 +89,10 @@ killall YiMe 2>/dev/null || true
 echo "== 注册输入源 =="
 "${SUDO[@]}" "$DEST/Contents/MacOS/YiMe" --register-input-source
 echo "== 启用输入源（登录用户） =="
-"${SUDO[@]}" -u "$LOGIN_USER" "$DEST/Contents/MacOS/YiMe" --enable-input-source
+run_as_user "$DEST/Contents/MacOS/YiMe" --enable-input-source
 if [[ "$SELECT" == "1" ]]; then
   echo "== 切换为 YiMe =="
-  "${SUDO[@]}" -u "$LOGIN_USER" "$DEST/Contents/MacOS/YiMe" --select-input-source || true
+  run_as_user "$DEST/Contents/MacOS/YiMe" --select-input-source || true
 fi
 
 echo "安装完成。若旧应用里按键无反应，请重启该应用或注销重新登录。"
