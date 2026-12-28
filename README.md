@@ -129,6 +129,28 @@ codesign --force --deep --sign - --entitlements resources/Squirrel.entitlements 
 codesign --verify --deep --strict "$APP"
 ```
 
+## 快捷脚本
+
+构建与安装脚本位于源码仓库的 `scripts/`（项目工作区对应 `YiMe/scripts/`，会自动定位 `upstream/squirrel`）：
+
+```bash
+# 编译 Release + 预构建 SharedSupport + ad-hoc 签名
+./scripts/build.sh
+
+# 校验并安装到 /Library/Input Methods/YiMe.app（需要管理员密码）
+./scripts/install.sh
+./scripts/install.sh --select        # 可选：安装后立即切换为 YiMe
+
+# 卸载（默认保留 ~/Library/Yime；--purge-data 会同时删除用户数据）
+./scripts/uninstall.sh
+./scripts/uninstall.sh --purge-data
+```
+
+`install.sh` 会校验 Bundle ID、可执行名、输入源 ID、连接名与服务端类，并拒绝仍包含官方 Squirrel 输入源 ID 或 Sparkle 的产物；默认只注册并启用，不切换当前输入法；只操作 `/Library/Input Methods/YiMe.app`，不会碰官方 Squirrel。  
+`uninstall.sh` 只删除 YiMe.app（可选删除 `~/Library/Yime`），不影响官方 Squirrel 与 `~/Library/Rime`。
+
+测试记录见 [TESTLOG.md](TESTLOG.md)。
+
 ## 安装、注册与启用
 
 > 不要使用 `make install-release`：它的 permission check 会改动整个 `/Library/Input Methods` 目录的归属，影响官方鼠须管和搜狗等输入法。请只安装 `YiMe.app`。
