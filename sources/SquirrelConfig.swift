@@ -147,3 +147,235 @@ private extension SquirrelConfig {
     }
   }
 }
+
+// MARK: - 方案菜单数据
+
+struct SchemaMenuSchema {
+  let id: String
+  let name: String
+}
+
+struct SchemaMenuSwitch {
+  let name: String
+  let states: [String]
+  let abbrev: [String]
+  let defaultState: Int
+
+  func label(for state: Int, abbreviated: Bool) -> String {
+    guard state >= 0, state < states.count else { return "" }
+    let fullLabel = states[state]
+    if abbreviated {
+      if state < abbrev.count, !abbrev[state].isEmpty {
+        return abbrev[state]
+      }
+      return String(displayLabel(fullLabel).prefix(1))
+    }
+    return displayLabel(fullLabel)
+  }
+
+  // 旧配置里把两态叫作“正常/单字”；菜单统一显示为单字“词/单”。
+  private func displayLabel(_ label: String) -> String {
+    if name == "search_single_char" {
+      if label == "正常" || label == "词组" {
+        return "词"
+      }
+      if label == "单字" {
+        return "单"
+      }
+    }
+    return label
+  }
+}
+
+enum SchemaMenuConfigReader {
+  // 方案顺序与 Rime switcher 一致：当前方案置顶，其余按最近使用时间倒序。
+  static func loadSchemas(activeSchemaID: String) -> [SchemaMenuSchema] {
+    let api = rime_get_api_stdbool().pointee
+    var ids: [String] = []
+    var defaultConfig = RimeConfig()
+    if api.config_open("default", &defaultConfig) {
+      var iterator = RimeConfigIterator()
+      if api.config_begin_list(&iterator, &defaultConfig, "schema_list") {
+        while api.config_next(&iterator) {
+          guard let path = iterator.path else { continue }
+          let key = String(cString: path) + "/schema"
+          if let value = api.config_get_cstring(&defaultConfig, key) {
+            ids.append(String(cString: value))
+          }
+        }
+        api.config_end(&iterator)
+      }
+      _ = api.config_close(&defaultConfig)
+    }
+
+    // 去重
+    var seen = Set<String>()
+    ids = ids.filter { seen.insert($0).inserted }
+    if !activeSchemaID.isEmpty, !seen.contains(activeSchemaID) {
+      ids.insert(activeSchemaID, at: 0)
+      seen.insert(activeSchemaID)
+    }
+
+    var accessTimes: [String: Int] = [:]
+    var userConfig = RimeConfig()
+    if api.user_config_open("user", &userConfig) {
+      for id in ids {
+        var timestamp: Int32 = 0
+        if api.config_get_int(&userConfig, "var/schema_access_time/\(id)", &timestamp) {
+          accessTimes[id] = Int(timestamp)
+        }
+      }
+      _ = api.config_close(&userConfig)
+    }
+
+    var entries: [(id: String, name: String, order: Int)] = []
+    for (order, id) in ids.enumerated() {
+      var schemaConfig = RimeConfig()
+      guard api.schema_open(id, &schemaConfig) else { continue }
+      var name = id
+      if let value = api.config_get_cstring(&schemaConfig, "schema/name") {
+        name = String(cString: value)
+      }
+      _ = api.config_close(&schemaConfig)
+      entries.append((id, name, order))
+    }
+
+    guard let current = entries.first(where: { $0.id == activeSchemaID }) else {
+      return entries.map { SchemaMenuSchema(id: $0.id, name: $0.name) }
+    }
+    let others = entries.filter { $0.id != activeSchemaID }.sorted { lhs, rhs in
+      let leftTime = accessTimes[lhs.id] ?? 0
+      let rightTime = accessTimes[rhs.id] ?? 0
+      if leftTime != rightTime {
+        return leftTime > rightTime
+      }
+      return lhs.order < rhs.order
+    }
+    var result = [SchemaMenuSchema(id: current.id, name: current.name)]
+    result.append(contentsOf: others.map { SchemaMenuSchema(id: $0.id, name: $0.name) })
+    return result
+  }
+
+  // 只读取开关型（name + 两个 states）的开关；当前三套方案都使用这种形式。
+  static func loadSwitches(schemaID: String) -> [SchemaMenuSwitch] {
+    let api = rime_get_api_stdbool().pointee
+    var config = RimeConfig()
+    guard api.schema_open(schemaID, &config) else { return [] }
+    defer { _ = api.config_close(&config) }
+
+    var result: [SchemaMenuSwitch] = []
+    var iterator = RimeConfigIterator()
+    if api.config_begin_list(&iterator, &config, "switches") {
+      while api.config_next(&iterator) {
+        guard let pathPtr = iterator.path else { continue }
+        let path = String(cString: pathPtr)
+        guard let namePtr = api.config_get_cstring(&config, "\(path)/name") else { continue }
+        let name = String(cString: namePtr)
+        let states = stringList(api: api, config: &config, path: "\(path)/states")
+        let abbrev = stringList(api: api, config: &config, path: "\(path)/abbrev")
+        guard states.count == 2, !states[0].isEmpty, !states[1].isEmpty else { continue }
+        var reset: Int32 = -1
+        _ = api.config_get_int(&config, "\(path)/reset", &reset)
+        let defaultState = (reset >= 0 && Int(reset) < states.count) ? Int(reset) : 0
+        result.append(SchemaMenuSwitch(name: name, states: states, abbrev: abbrev, defaultState: defaultState))
+      }
+      api.config_end(&iterator)
+    }
+    return result
+  }
+
+  private static func stringList(api: RimeApi_stdbool, config: inout RimeConfig, path: String) -> [String] {
+    var values: [String] = []
+    var iterator = RimeConfigIterator()
+    if api.config_begin_list(&iterator, &config, path) {
+      while api.config_next(&iterator) {
+        guard let itemPath = iterator.path else { continue }
+        if let value = api.config_get_cstring(&config, String(cString: itemPath)) {
+          values.append(String(cString: value))
+        }
+      }
+      api.config_end(&iterator)
+    }
+    return values
+  }
+}
+
+// 每套方案分别保存设置。Rime 的选项是全局布尔值，不能直接满足
+// “只修改未激活方案的设置”；这里按方案存状态，方案激活时再应用。
+final class SchemaSettingsStore {
+  static let shared = SchemaSettingsStore()
+
+  private var values: [String: [String: Int]] = [:]
+  private var loaded = false
+  private var dirty = false
+
+  private init() {}
+
+  private var settingsURL: URL {
+    SquirrelApp.userDir.appendingPathComponent("schema_settings.json")
+  }
+
+  func overrideState(schemaID: String, option: String) -> Int? {
+    loadIfNeeded()
+    return values[schemaID]?[option]
+  }
+
+  func overrideStates(schemaID: String) -> [String: Int] {
+    loadIfNeeded()
+    return values[schemaID] ?? [:]
+  }
+
+  func setOverride(schemaID: String, option: String, state: Int) {
+    loadIfNeeded()
+    let normalized = state == 0 ? 0 : 1
+    var options = values[schemaID] ?? [:]
+    if options[option] != normalized {
+      options[option] = normalized
+      values[schemaID] = options
+      dirty = true
+    }
+  }
+
+  func saveIfNeeded() {
+    loadIfNeeded()
+    guard dirty else { return }
+    var schemas: [String: Any] = [:]
+    for (schemaID, options) in values {
+      schemas[schemaID] = options.mapValues { $0 == 0 ? 0 : 1 }
+    }
+    let root: [String: Any] = ["version": 1, "schemas": schemas]
+    guard JSONSerialization.isValidJSONObject(root),
+          let data = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys]) else {
+      return
+    }
+    do {
+      try FileManager.default.createDirectory(at: SquirrelApp.userDir, withIntermediateDirectories: true)
+      try data.write(to: settingsURL, options: .atomic)
+      dirty = false
+    } catch {
+      NSLog("YiMe: failed to save schema settings: %@", error.localizedDescription)
+    }
+  }
+
+  private func loadIfNeeded() {
+    guard !loaded else { return }
+    loaded = true
+    guard let data = try? Data(contentsOf: settingsURL),
+          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let schemas = root["schemas"] as? [String: Any] else {
+      return
+    }
+    for (schemaID, optionsAny) in schemas {
+      guard let options = optionsAny as? [String: Any] else { continue }
+      var states: [String: Int] = [:]
+      for (option, value) in options {
+        if let number = value as? NSNumber {
+          states[option] = number.intValue == 0 ? 0 : 1
+        }
+      }
+      if !states.isEmpty {
+        values[schemaID] = states
+      }
+    }
+  }
+}

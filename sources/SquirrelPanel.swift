@@ -36,6 +36,7 @@ final class SquirrelPanel: NSPanel {
   private var gridCols: Int = 0
   private var gridHighlightRow: Int = 0
   private var requiredGridWidth: CGFloat = 0
+  private var schemaMenuMode = false
 
   init(position: NSRect) {
     self.position = position
@@ -79,6 +80,16 @@ final class SquirrelPanel: NSPanel {
 
   // swiftlint:disable:next cyclomatic_complexity
   override func sendEvent(_ event: NSEvent) {
+    if schemaMenuMode {
+      if event.type == .leftMouseUp {
+        let (index, _, _) = view.click(at: mousePosition())
+        if let index, index >= 0, index < candidates.count {
+          inputController?.schemaMenuClick(index)
+        }
+      }
+      super.sendEvent(event)
+      return
+    }
     switch event.type {
     case .leftMouseDown:
       let (index, _, pagingUp) =  view.click(at: mousePosition())
@@ -166,7 +177,7 @@ final class SquirrelPanel: NSPanel {
 
   // Main function to add attributes to text output from librime
   // swiftlint:disable:next cyclomatic_complexity function_parameter_count
-  func update(preedit: String, selRange: NSRange, caretPos: Int, candidates: [String], comments: [String], labels: [String], highlighted index: Int, page: Int, lastPage: Bool, update: Bool, candidateOffset: Int = 0, gridCols: Int = 0, gridHighlightRow: Int = 0) {
+  func update(preedit: String, selRange: NSRange, caretPos: Int, candidates: [String], comments: [String], labels: [String], highlighted index: Int, page: Int, lastPage: Bool, update: Bool, candidateOffset: Int = 0, gridCols: Int = 0, gridHighlightRow: Int = 0, lineBreaks: Set<Int> = [], schemaMenuMode: Bool = false) {
     if update {
       self.preedit = preedit
       self.selRange = selRange
@@ -180,6 +191,7 @@ final class SquirrelPanel: NSPanel {
       self.candidateOffset = candidateOffset
       self.gridCols = gridCols
       self.gridHighlightRow = gridHighlightRow
+      self.schemaMenuMode = schemaMenuMode
     }
     cursorIndex = index
 
@@ -325,11 +337,18 @@ final class SquirrelPanel: NSPanel {
       }
     } else {
       requiredGridWidth = 0
+      let hasRowBreaks = !lineBreaks.isEmpty
       for i in 0..<cellLines.count {
         let line = cellLines[i]
         let attrs = i == index ? theme.highlightedAttrs : theme.attrs
         let labeledLine = labeledLines[i]
-        let lineSeparator = NSAttributedString(string: linear ? "  " : "\n", attributes: attrs)
+        let separatorText: String
+        if hasRowBreaks {
+          separatorText = lineBreaks.contains(i - 1) ? "\n" : "  "
+        } else {
+          separatorText = linear ? "  " : "\n"
+        }
+        let lineSeparator = NSAttributedString(string: separatorText, attributes: attrs)
         if i > 0 {
           text.append(lineSeparator)
         }
@@ -340,11 +359,11 @@ final class SquirrelPanel: NSPanel {
         view.separatorWidth = str.boundingRect(with: .zero).width
 
         let paragraphStyleCandidate = (i == 0 ? theme.firstParagraphStyle : theme.paragraphStyle).mutableCopy() as! NSMutableParagraphStyle
-        if linear {
+        if linear || hasRowBreaks {
           paragraphStyleCandidate.paragraphSpacingBefore -= theme.linespace
           paragraphStyleCandidate.lineSpacing = theme.linespace
         }
-        if !linear, let labelEnd = labeledLine.string.firstMatch(of: /\[(candidate|comment)\]/)?.range.lowerBound {
+        if !linear && !hasRowBreaks, let labelEnd = labeledLine.string.firstMatch(of: /\[(candidate|comment)\]/)?.range.lowerBound {
           let labelString = labeledLine.attributedSubstring(from: NSRange(location: 0, length: labelEnd.utf16Offset(in: labeledLine.string)))
           let labelWidth = labelString.boundingRect(with: .zero, options: [.usesLineFragmentOrigin]).width
           paragraphStyleCandidate.headIndent = labelWidth

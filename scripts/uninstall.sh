@@ -33,9 +33,11 @@ DATA_DIR="$USER_HOME/Library/Yime"
 
 killall YiMe 2>/dev/null || true
 
-if [[ $EUID -eq 0 ]]; then SUDO=(); else SUDO=(sudo); fi
+run_root() {
+  if [[ $EUID -eq 0 ]]; then "$@"; else sudo "$@"; fi
+}
 if [[ -e "$DEST" ]]; then
-  "${SUDO[@]}" rm -rf "$DEST"
+  run_root rm -rf "$DEST"
   echo "已删除 $DEST"
 else
   echo "未找到 $DEST（可能已卸载）"

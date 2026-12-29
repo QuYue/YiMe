@@ -38,6 +38,24 @@ final class SquirrelInputController: IMKInputController {
   private var expandedHighlightCol = 0
   private var expandedTotal = 0
   private var expandedOffset = 0
+  // 单行候选栏（未展开）高亮/分页状态；用于左右键/行内光标切换
+  private var singleRowHighlighted = 0
+  private var singleRowCandidateCount = 0
+  private var singleRowPage = 0
+  private var singleRowPageSize = 0
+  private var singleRowOffset = 0
+  // 自绘的两行方案菜单（替代 Rime 内置 switcher）
+  private var schemaMenuActive = false
+  private var schemaMenuRow = 0
+  private var schemaMenuSchemas: [SchemaMenuSchema] = []
+  private var schemaMenuSwitches: [SchemaMenuSwitch] = []
+  private var schemaMenuHighlightedSchema = 0
+  private var schemaMenuHighlightedSetting = 0
+  private var schemaMenuActiveSchemaID = ""
+  private var schemaMenuSwitchCache: [String: [SchemaMenuSwitch]] = [:]
+  private var lastAppliedSchemaOptionsFor = ""
+  private var schemaMenuPlaceholderActive = false
+  private var schemaMenuPlaceholderCache: [String: Bool] = [:]
   // for chord-typing
   private var chordKeyCodes: [UInt32] = .init(repeating: 0, count: SquirrelInputController.keyRollOver)
   private var chordModifiers: [UInt32] = .init(repeating: 0, count: SquirrelInputController.keyRollOver)
@@ -123,6 +141,14 @@ final class SquirrelInputController: IMKInputController {
       }
       // print("[DEBUG] KEYDOWN client: \(sender ?? "nil"), modifiers: \(modifiers), keyCode: \(keyCode), keyChars: [\(keyChars ?? "empty")]")
 
+      if schemaMenuActive {
+        return handleSchemaMenuKey(keyCode: keyCode, keyChars: keyChars, modifiers: modifiers)
+      }
+      if isSchemaMenuHotkey(keyCode: keyCode, modifiers: modifiers) {
+        openSchemaMenu()
+        return true
+      }
+
       // 展开候选框：仅双拼/全拼开启时接管 ↑/↓
       let arrowModifiers = modifiers.isDisjoint(with: [.command, .option, .control])
       if arrowModifiers && (keyCode == 125 || keyCode == 126) {
@@ -136,9 +162,40 @@ final class SquirrelInputController: IMKInputController {
           return true
         }
       }
-      // 展开候选框：←/→ 在同一行内左右移动高亮列
+      // 单行候选栏：←/→ 移候选高亮；最左再左交给 Rime 进入行内（按音节移动光标）；
+      // 最右再右展开，并移动到展开后的下一个候选
+      if arrowModifiers && (keyCode == 123 || keyCode == 124) && !expanded {
+        let isRight = keyCode == 124
+        if menuAvailable && singleRowCandidateCount > 0 && caretIsAtEndOfInput() {
+          if isRight {
+            if singleRowHighlighted < singleRowCandidateCount - 1 {
+              _ = highlightSingleRowCandidate(singleRowHighlighted + 1)
+              return true
+            } else if canExpandCandidates && beginExpanded() {
+              // 展开后移动到下一个候选：通常是下一行第一个；
+              // 若单行显示数小于网格列数（小鹤音形隐藏首项），则是同行的下一格。
+              moveExpandedHorizontal(right: true)
+              rimeUpdate()
+              return true
+            }
+          } else if singleRowHighlighted > 0 {
+            _ = highlightSingleRowCandidate(singleRowHighlighted - 1)
+            return true
+          } else {
+            // 第 1 个候选再按左：不自己逐字移动光标，交给 Rime 原生左键按音节回退。
+            // Rime 的 Selector 会把“非全局第一个候选”上的左键当作选上一个候选，
+            // 所以翻页后或小鹤音形隐藏首项时，先把选中索引归零，左键才会落到 Navigator。
+            let rawIndex = singleRowPage * singleRowPageSize + currentHighlightedIndex
+            if rawIndex != 0 {
+              _ = rimeAPI.highlight_candidate(session, 0)
+            }
+            // 不 return，继续走 processKey，由 Rime 原生处理左键
+          }
+        }
+      }
+      // 展开候选框：←/→ 按整张候选列表顺序前后移动；行末接到下一行首，行首接到上一行末
       if arrowModifiers && (keyCode == 123 || keyCode == 124) && expanded {
-        moveExpandedColumn(right: keyCode == 124)
+        moveExpandedHorizontal(right: keyCode == 124)
         rimeUpdate()
         return true
       }
@@ -199,6 +256,15 @@ final class SquirrelInputController: IMKInputController {
     return success
   }
 
+  // DSH/Electron 等宿主会把方向键再翻译成 moveLeft:/moveRight: 等 AppKit responder command。
+  // 菜单打开时这些命令也必须被吃掉，否则菜单高亮移动的同时宿主光标/选区也会移动。
+  override func didCommand(by aSelector: Selector!, client sender: Any!) -> Bool {
+    if schemaMenuActive {
+      return true
+    }
+    return super.didCommand(by: aSelector, client: sender)
+  }
+
   // swiftlint:disable:next identifier_name
   func page(up: Bool) -> Bool {
     if expanded {
@@ -212,6 +278,7 @@ final class SquirrelInputController: IMKInputController {
     return handled
   }
 
+  // 沿用上游对 forward 的命名：forward == true 时把输入串光标左移一格，false 右移一格。
   func moveCaret(forward: Bool) -> Bool {
     let currentCaretPos = rimeAPI.get_caret_pos(session)
     guard let input = rimeAPI.get_input(session) else { return false }
@@ -229,6 +296,26 @@ final class SquirrelInputController: IMKInputController {
     }
     rimeUpdate()
     return true
+  }
+
+  func schemaMenuClick(_ index: Int) {
+    guard schemaMenuActive else { return }
+    let row1Count = schemaMenuSchemas.count
+    if index < row1Count {
+      selectSchemaMenuSchema(index)
+    } else if schemaMenuRow == 0 {
+      if !schemaMenuSwitches.isEmpty {
+        schemaMenuRow = 1
+        schemaMenuHighlightedSetting = 0
+        renderSchemaMenu()
+      }
+    } else {
+      let settingIndex = index - row1Count
+      if schemaMenuSwitches.indices.contains(settingIndex) {
+        schemaMenuHighlightedSetting = settingIndex
+        toggleSchemaMenuSetting()
+      }
+    }
   }
 
   override func recognizedEvents(_ sender: Any!) -> Int {
@@ -268,6 +355,7 @@ final class SquirrelInputController: IMKInputController {
   }
 
   override func hidePalettes() {
+    resetSchemaMenuState()
     skipFirstCandidateActive = false
     skipFirstCandidateCount = 0
     resetExpanded()
@@ -365,6 +453,11 @@ private extension SquirrelInputController {
     expandedHighlightCol = 0
     expandedTotal = 0
     expandedOffset = 0
+    singleRowHighlighted = 0
+    singleRowCandidateCount = 0
+    singleRowPage = 0
+    singleRowPageSize = 0
+    singleRowOffset = 0
   }
 
   var canExpandCandidates: Bool {
@@ -475,21 +568,72 @@ private extension SquirrelInputController {
     }
   }
 
-  func moveExpandedColumn(right: Bool) {
-    guard expanded, expandedCols > 0 else { return }
-    let rowStart = (expandedTopRow + expandedHighlightRow) * expandedCols
-    let remaining = expandedTotal - rowStart
-    let colsInRow = min(expandedCols, max(0, remaining))
+  func expandedRowLastCol(_ absoluteRow: Int) -> Int {
+    guard expandedCols > 0 else { return 0 }
+    let remaining = expandedTotal - absoluteRow * expandedCols
+    guard remaining > 0 else { return 0 }
+    return min(expandedCols, remaining) - 1
+  }
+
+  func moveExpandedHorizontal(right: Bool) {
+    guard expanded, expandedCols > 0, expandedTotal > 0 else { return }
+    let absRow = expandedTopRow + expandedHighlightRow
+    let colsInRow = expandedRowLastCol(absRow) + 1
     guard colsInRow > 0 else { return }
     if right {
       if expandedHighlightCol < colsInRow - 1 {
         expandedHighlightCol += 1
         syncExpandedHighlight()
+        return
       }
-    } else if expandedHighlightCol > 0 {
-      expandedHighlightCol -= 1
+      // 当前行最后一个候选：移到下一行第一个（若还有候选）
+      guard expandedTotal > (absRow + 1) * expandedCols else { return }
+      if expandedHighlightRow + 1 < expandedVisibleRows() {
+        expandedHighlightRow += 1
+      } else if expandedTopRow + expandedRows < expandedTotalRows() {
+        expandedTopRow += 1
+        expandedHighlightRow = expandedRows - 1
+      } else {
+        return
+      }
+      expandedHighlightCol = 0
+      clampExpandedHighlight()
+      syncExpandedHighlight()
+    } else {
+      if expandedHighlightCol > 0 {
+        expandedHighlightCol -= 1
+        syncExpandedHighlight()
+        return
+      }
+      // 当前行第一个候选：移到上一行最后一个（上一行尚未显示时向上滚一行）
+      if expandedHighlightRow > 0 {
+        expandedHighlightRow -= 1
+      } else if expandedTopRow > expandedAnchorRow {
+        expandedTopRow -= 1
+        expandedHighlightRow = 0
+      } else {
+        // 已经在第一行第一个候选：再按左折叠回单行（与顶行按 ↑ 一致）
+        resetExpanded()
+        return
+      }
+      expandedHighlightCol = expandedRowLastCol(expandedTopRow + expandedHighlightRow)
+      clampExpandedHighlight()
       syncExpandedHighlight()
     }
+  }
+
+  func caretIsAtEndOfInput() -> Bool {
+    let inputLen = rimeAPI.get_input(session).map { String(cString: $0).utf8.count } ?? 0
+    return rimeAPI.get_caret_pos(session) >= inputLen
+  }
+
+  func highlightSingleRowCandidate(_ displayIndex: Int) -> Bool {
+    guard singleRowCandidateCount > 0, singleRowPageSize > 0,
+          displayIndex >= 0, displayIndex < singleRowCandidateCount else { return false }
+    let globalIndex = singleRowPage * singleRowPageSize + displayIndex + singleRowOffset
+    _ = rimeAPI.highlight_candidate(session, globalIndex)
+    rimeUpdate()
+    return true
   }
 
   func selectExpandedColumn(_ digit: Int) -> Bool {
@@ -566,6 +710,8 @@ private extension SquirrelInputController {
     currentApp = app
     session = rimeAPI.create_session()
     schemaId = ""
+    lastAppliedSchemaOptionsFor = ""
+    resetSchemaMenuState()
     resetExpanded()
     menuAvailable = false
 
@@ -652,6 +798,10 @@ private extension SquirrelInputController {
   // swiftlint:disable:next cyclomatic_complexity
   func rimeUpdate() {
     // print("[DEBUG] rimeUpdate")
+    if schemaMenuActive {
+      renderSchemaMenu()
+      return
+    }
     rimeConsumeCommittedText()
 
     if NSApp.squirrelAppDelegate.styleNeedsReload {
@@ -668,6 +818,10 @@ private extension SquirrelInputController {
           resetExpanded()
         }
         schemaId = String(cString: schema_id)
+        if lastAppliedSchemaOptionsFor != schemaId {
+          lastAppliedSchemaOptionsFor = schemaId
+          applyStoredSchemaOptions(for: schemaId)
+        }
         NSApp.squirrelAppDelegate.loadSettings(for: schemaId)
       }
       _ = rimeAPI.free_status(&status)
@@ -683,7 +837,12 @@ private extension SquirrelInputController {
       inlinePreedit = ((panel.inlinePreedit || inlineCode) && !rimeAPI.get_option(session, "no_inline")) || rimeAPI.get_option(session, "inline")
       inlineCandidate = panel.inlineCandidate && !inlineCode && !rimeAPI.get_option(session, "no_inline")
       // if not inline, embed soft cursor in preedit string
-      rimeAPI.set_option(session, "soft_cursor", !inlinePreedit)
+      // 注意：librime 的 set_option 会重置当前候选高亮；值没变化时不要重复设置，
+      // 否则每次 rimeUpdate（尤其是左右移高亮后的刷新）都会把高亮打回第一个候选。
+      let wantSoftCursor = !inlinePreedit
+      if rimeAPI.get_option(session, "soft_cursor") != wantSoftCursor {
+        rimeAPI.set_option(session, "soft_cursor", wantSoftCursor)
+      }
     }
 
     var ctx = RimeContext_stdbool.rimeStructInit()
@@ -799,6 +958,11 @@ private extension SquirrelInputController {
       }
       skipFirstCandidateActive = skip
       skipFirstCandidateCount = candidates.count
+      singleRowCandidateCount = candidates.count
+      singleRowHighlighted = candidates.isEmpty ? 0 : min(max(0, highlighted), candidates.count - 1)
+      singleRowPage = page
+      singleRowPageSize = currentPageSize
+      singleRowOffset = candidateOffset
 
       let selRange = NSRange(location: start.utf16Offset(in: preedit), length: preedit.utf16.distance(from: start, to: end))
       var showedExpanded = false
@@ -898,6 +1062,331 @@ private extension SquirrelInputController {
       panel.update(preedit: preedit, selRange: selRange, caretPos: caretPos, candidates: candidates, comments: comments, labels: labels,
                    highlighted: highlighted, page: page, lastPage: lastPage, update: true, candidateOffset: candidateOffset,
                    gridCols: gridCols, gridHighlightRow: gridHighlightRow)
+    }
+  }
+}
+
+private extension SquirrelInputController {
+  // Ctrl+`（含 Ctrl+Shift+`）与 F4，保持 Rime switcher 原有的三组快捷键。
+  func isSchemaMenuHotkey(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
+    if keyCode == 50, modifiers.contains(.control), modifiers.isDisjoint(with: [.command, .option]) {
+      return true
+    }
+    return keyCode == 118 && modifiers.isDisjoint(with: [.command, .control, .option, .shift])
+  }
+
+  // swiftlint:disable:next cyclomatic_complexity
+  func handleSchemaMenuKey(keyCode: UInt16, keyChars: String?, modifiers: NSEvent.ModifierFlags) -> Bool {
+    if isSchemaMenuHotkey(keyCode: keyCode, modifiers: modifiers) {
+      closeSchemaMenu()
+      return true
+    }
+    switch keyCode {
+    case 126: // ↑ 回到输入法行
+      if schemaMenuRow == 1 {
+        schemaMenuRow = 0
+        renderSchemaMenu()
+      }
+      return true
+    case 125: // ↓ 进入设置行并展开
+      if schemaMenuRow == 0, !schemaMenuSwitches.isEmpty {
+        schemaMenuRow = 1
+        schemaMenuHighlightedSetting = 0
+        renderSchemaMenu()
+      }
+      return true
+    case 123: // ←
+      moveSchemaMenuHorizontal(by: -1)
+      return true
+    case 124: // →
+      moveSchemaMenuHorizontal(by: 1)
+      return true
+    case 53: // Esc
+      closeSchemaMenu()
+      return true
+    case 36, 76: // Return / Enter
+      activateSchemaMenuItem()
+      return true
+    case 49: // Space
+      activateSchemaMenuItem()
+      return true
+    default:
+      break
+    }
+    if let first = keyChars?.first, let ascii = first.asciiValue, (49...57).contains(ascii) {
+      let item = Int(ascii) - 49
+      if schemaMenuRow == 0 {
+        if item < schemaMenuSchemas.count {
+          selectSchemaMenuSchema(item)
+        }
+      } else if item < schemaMenuSwitches.count {
+        schemaMenuHighlightedSetting = item
+        toggleSchemaMenuSetting()
+      }
+    }
+    return true
+  }
+
+  func openSchemaMenu() {
+    guard session != 0, client != nil else { return }
+    let hadInput = rimeAPI.get_input(session).map { !String(cString: $0).isEmpty } ?? false
+    if hadInput {
+      rimeAPI.clear_composition(session)
+    }
+    clearPreeditForSchemaMenu(hadInput: hadInput)
+    resetExpanded()
+    menuAvailable = false
+    skipFirstCandidateActive = false
+    skipFirstCandidateCount = 0
+
+    let activeID = currentSchemaIdentifier()
+    let schemas = SchemaMenuConfigReader.loadSchemas(activeSchemaID: activeID)
+    guard !schemas.isEmpty else { return }
+
+    schemaMenuSchemas = schemas
+    schemaMenuActiveSchemaID = activeID.isEmpty ? schemas[0].id : activeID
+    schemaMenuHighlightedSchema = 0
+    schemaMenuHighlightedSetting = 0
+    schemaMenuRow = 0
+    schemaMenuSwitchCache = [:]
+    applyStoredSchemaOptions(for: schemaMenuActiveSchemaID)
+    // 保证首次打开菜单（尚未发生过普通 rimeUpdate）时也使用用户主题。
+    if NSApp.squirrelAppDelegate.config == nil {
+      NSApp.squirrelAppDelegate.loadSettings()
+    }
+    NSApp.squirrelAppDelegate.loadSettings(for: schemaMenuActiveSchemaID)
+    schemaMenuActive = true
+    if schemaMenuNeedsPlaceholder() {
+      showSchemaMenuPlaceholder()
+    }
+    loadSchemaMenuSwitches()
+    renderSchemaMenu()
+  }
+
+  func closeSchemaMenu() {
+    guard schemaMenuActive else { return }
+    schemaMenuActive = false
+    resetSchemaMenuState()
+    hidePalettes()
+  }
+
+  func clearPreeditForSchemaMenu(hadInput: Bool) {
+    guard hadInput || !preedit.isEmpty else { return }
+    preedit = ""
+    caretPos = 0
+    selRange = NSRange(location: 0, length: 0)
+    client?.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: .empty)
+  }
+
+  // 仅对 Electron/Chromium 类宿主（DSH、Edge 等）使用标记文本占位；
+  // 原生应用（Messages、Safari、TextEdit）不需要，放占位会触发一次无意义的输入事件。
+  func schemaMenuNeedsPlaceholder() -> Bool {
+    guard let bundleID = client?.bundleIdentifier() else { return false }
+    if let cached = schemaMenuPlaceholderCache[bundleID] {
+      return cached
+    }
+    var needs = false
+    if let app = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == bundleID }),
+       let frameworksURL = app.bundleURL?.appendingPathComponent("Contents/Frameworks"),
+       let names = try? FileManager.default.contentsOfDirectory(atPath: frameworksURL.path) {
+      needs = names.contains { name in
+        name.contains("Electron") || name.contains("Chrome") || name.contains("Edge") || name.contains("Chromium")
+      }
+    }
+    schemaMenuPlaceholderCache[bundleID] = needs
+    return needs
+  }
+
+  // Electron/Chromium（如 DSH、Edge）只在真正处于 IME 组合状态时才完整拦截按键；
+  // 菜单打开期间放一个零宽标记文本，避免方向键同时移动宿主光标，同时保持不可见。
+  func showSchemaMenuPlaceholder() {
+    guard let client = client else { return }
+    let placeholder = "\u{200B}"
+    let range = NSRange(location: 0, length: placeholder.utf16.count)
+    let attributed = NSMutableAttributedString(string: placeholder)
+    if let attrs = mark(forStyle: kTSMHiliteSelectedRawText, at: range) as? [NSAttributedString.Key: Any] {
+      attributed.setAttributes(attrs, range: range)
+    }
+    client.setMarkedText(attributed, selectionRange: NSRange(location: range.length, length: 0), replacementRange: .empty)
+    preedit = placeholder
+    selRange = range
+    caretPos = range.length
+    schemaMenuPlaceholderActive = true
+  }
+
+  func clearSchemaMenuPlaceholder() {
+    guard schemaMenuPlaceholderActive else { return }
+    schemaMenuPlaceholderActive = false
+    preedit = ""
+    caretPos = 0
+    selRange = NSRange(location: 0, length: 0)
+    client?.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: .empty)
+  }
+
+  func resetSchemaMenuState() {
+    clearSchemaMenuPlaceholder()
+    schemaMenuActive = false
+    schemaMenuRow = 0
+    schemaMenuSchemas = []
+    schemaMenuSwitches = []
+    schemaMenuHighlightedSchema = 0
+    schemaMenuHighlightedSetting = 0
+    schemaMenuActiveSchemaID = ""
+    schemaMenuSwitchCache = [:]
+  }
+
+  func currentSchemaIdentifier() -> String {
+    var status = RimeStatus_stdbool.rimeStructInit()
+    if rimeAPI.get_status(session, &status) {
+      defer { _ = rimeAPI.free_status(&status) }
+      if let id = status.schema_id {
+        return String(cString: id)
+      }
+    }
+    return schemaId
+  }
+
+  func loadSchemaMenuSwitches() {
+    guard schemaMenuSchemas.indices.contains(schemaMenuHighlightedSchema) else {
+      schemaMenuSwitches = []
+      return
+    }
+    let schemaID = schemaMenuSchemas[schemaMenuHighlightedSchema].id
+    if let cached = schemaMenuSwitchCache[schemaID] {
+      schemaMenuSwitches = cached
+    } else {
+      let switches = SchemaMenuConfigReader.loadSwitches(schemaID: schemaID)
+      schemaMenuSwitchCache[schemaID] = switches
+      schemaMenuSwitches = switches
+    }
+    schemaMenuHighlightedSetting = min(max(0, schemaMenuHighlightedSetting), max(0, schemaMenuSwitches.count - 1))
+  }
+
+  func currentState(of sw: SchemaMenuSwitch, schemaID: String) -> Int {
+    if schemaID == schemaMenuActiveSchemaID {
+      return rimeAPI.get_option(session, sw.name) ? 1 : 0
+    }
+    if let stored = SchemaSettingsStore.shared.overrideState(schemaID: schemaID, option: sw.name) {
+      return stored == 0 ? 0 : 1
+    }
+    return sw.defaultState
+  }
+
+  func applyStoredSchemaOptions(for schemaID: String) {
+    guard session != 0 else { return }
+    let overrides = SchemaSettingsStore.shared.overrideStates(schemaID: schemaID)
+    guard !overrides.isEmpty else { return }
+    for (option, state) in overrides {
+      let desired = state != 0
+      if rimeAPI.get_option(session, option) != desired {
+        rimeAPI.set_option(session, option, desired)
+      }
+    }
+  }
+
+  func moveSchemaMenuHorizontal(by delta: Int) {
+    if schemaMenuRow == 0 {
+      let next = schemaMenuHighlightedSchema + delta
+      guard schemaMenuSchemas.indices.contains(next) else { return }
+      schemaMenuHighlightedSchema = next
+      schemaMenuHighlightedSetting = 0
+      loadSchemaMenuSwitches()
+      renderSchemaMenu()
+    } else {
+      let next = schemaMenuHighlightedSetting + delta
+      guard schemaMenuSwitches.indices.contains(next) else { return }
+      schemaMenuHighlightedSetting = next
+      renderSchemaMenu()
+    }
+  }
+
+  func activateSchemaMenuItem() {
+    if schemaMenuRow == 0 {
+      selectSchemaMenuSchema(schemaMenuHighlightedSchema)
+    } else if schemaMenuSwitches.indices.contains(schemaMenuHighlightedSetting) {
+      toggleSchemaMenuSetting()
+    }
+  }
+
+  func toggleSchemaMenuSetting() {
+    guard schemaMenuRow == 1,
+          schemaMenuSchemas.indices.contains(schemaMenuHighlightedSchema),
+          schemaMenuSwitches.indices.contains(schemaMenuHighlightedSetting) else { return }
+    let schemaID = schemaMenuSchemas[schemaMenuHighlightedSchema].id
+    let sw = schemaMenuSwitches[schemaMenuHighlightedSetting]
+    let next = currentState(of: sw, schemaID: schemaID) == 0 ? 1 : 0
+    if schemaID == schemaMenuActiveSchemaID {
+      rimeAPI.set_option(session, sw.name, next != 0)
+    }
+    SchemaSettingsStore.shared.setOverride(schemaID: schemaID, option: sw.name, state: next)
+    SchemaSettingsStore.shared.saveIfNeeded()
+    renderSchemaMenu()
+  }
+
+  func selectSchemaMenuSchema(_ index: Int) {
+    guard schemaMenuSchemas.indices.contains(index) else { return }
+    let targetID = schemaMenuSchemas[index].id
+    let activeID = schemaMenuActiveSchemaID
+    schemaMenuActive = false
+    resetSchemaMenuState()
+    if targetID != activeID {
+      _ = rimeAPI.select_schema(session, targetID)
+    }
+    SchemaSettingsStore.shared.saveIfNeeded()
+    rimeUpdate()
+  }
+
+  func renderSchemaMenu() {
+    guard schemaMenuActive, schemaMenuSchemas.indices.contains(schemaMenuHighlightedSchema) else { return }
+    let schema = schemaMenuSchemas[schemaMenuHighlightedSchema]
+    var candidates: [String] = []
+    var comments: [String] = []
+    var labels: [String] = []
+    for (index, item) in schemaMenuSchemas.enumerated() {
+      candidates.append(item.name)
+      comments.append("")
+      if schemaMenuRow == 0 {
+        labels.append("\(index + 1)")
+      } else {
+        labels.append(index == schemaMenuHighlightedSchema ? "▾" : "  ")
+      }
+    }
+    let row1Count = candidates.count
+    if schemaMenuRow == 0 {
+      let summary = schemaMenuSwitches.map { sw in
+        sw.label(for: currentState(of: sw, schemaID: schema.id), abbreviated: true)
+      }.joined(separator: " / ")
+      candidates.append(summary.isEmpty ? "—" : summary)
+      comments.append("")
+      labels.append("  ")
+    } else {
+      for (index, sw) in schemaMenuSwitches.enumerated() {
+        let state = currentState(of: sw, schemaID: schema.id)
+        let next = state == 0 ? 1 : 0
+        let nextLabel = sw.label(for: next, abbreviated: false)
+        candidates.append(sw.label(for: state, abbreviated: false))
+        comments.append(nextLabel.isEmpty ? "" : "→ \(nextLabel)")
+        labels.append("\(index + 1)")
+      }
+    }
+    let total = candidates.count
+    let lineBreaks: Set<Int> = total > row1Count ? [row1Count - 1] : []
+    let highlighted = schemaMenuRow == 0 ? schemaMenuHighlightedSchema : row1Count + schemaMenuHighlightedSetting
+    showSchemaMenuPanel(candidates: candidates, comments: comments, labels: labels,
+                        highlighted: min(max(0, highlighted), max(0, total - 1)),
+                        lineBreaks: lineBreaks)
+  }
+
+  func showSchemaMenuPanel(candidates: [String], comments: [String], labels: [String], highlighted: Int, lineBreaks: Set<Int>) {
+    guard let client = client else { return }
+    var inputPos = NSRect()
+    client.attributes(forCharacterIndex: 0, lineHeightRectangle: &inputPos)
+    if let panel = NSApp.squirrelAppDelegate.panel {
+      panel.position = inputPos
+      panel.inputController = self
+      panel.update(preedit: "", selRange: NSRange(location: 0, length: 0), caretPos: 0, candidates: candidates, comments: comments, labels: labels,
+                   highlighted: highlighted, page: 0, lastPage: true, update: true, candidateOffset: 0,
+                   lineBreaks: lineBreaks, schemaMenuMode: true)
     }
   }
 }

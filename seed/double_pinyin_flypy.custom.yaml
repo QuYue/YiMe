@@ -16,7 +16,7 @@ patch:
     - name: search_single_char
       reset: 1
       abbrev: ["词", "单"]
-      states: ["正常", "单字"]
+      states: ["词", "单"]
 
   "schema/dependencies/+":
     - flypy_shape

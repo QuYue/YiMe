@@ -10,7 +10,7 @@ patch:
     - name: search_single_char
       reset: 0
       abbrev: ["词", "单"]
-      states: ["正常", "单字"]
+      states: ["词", "单"]
 
   # 按 ↓ 展开为 4 行 × 5 列候选框（0 = 关闭）
   "style/expand_candidate_rows": 4

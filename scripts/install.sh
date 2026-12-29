@@ -71,7 +71,9 @@ if [[ "$CHECK" == "1" ]]; then
   exit 0
 fi
 
-if [[ $EUID -eq 0 ]]; then SUDO=(); else SUDO=(sudo); fi
+run_root() {
+  if [[ $EUID -eq 0 ]]; then "$@"; else sudo "$@"; fi
+}
 
 run_as_user() {
   if [[ $EUID -eq 0 ]]; then
@@ -82,12 +84,12 @@ run_as_user() {
 }
 
 killall YiMe 2>/dev/null || true
-"${SUDO[@]}" rm -rf "$DEST"
-"${SUDO[@]}" ditto "$APP" "$DEST"
-"${SUDO[@]}" chown -R root:wheel "$DEST"
+run_root rm -rf "$DEST"
+run_root ditto "$APP" "$DEST"
+run_root chown -R root:wheel "$DEST"
 
 echo "== 注册输入源 =="
-"${SUDO[@]}" "$DEST/Contents/MacOS/YiMe" --register-input-source
+run_root "$DEST/Contents/MacOS/YiMe" --register-input-source
 echo "== 启用输入源（登录用户） =="
 run_as_user "$DEST/Contents/MacOS/YiMe" --enable-input-source
 if [[ "$SELECT" == "1" ]]; then
