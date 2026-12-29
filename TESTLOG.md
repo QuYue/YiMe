@@ -170,3 +170,44 @@ $TMPDIR/rime.squirrel 目录 mtime 前后均为 1798455643（官方 Squirrel 未
   - `/tmp/yime-fresh-user2` 自动生成配置、`build/` 三套方案（`flypy.table.bin`、`rime_ice.table.bin`、`double_pinyin_flypy.prism.bin` 等）、`cn_dicts/` 等；首次启动进度窗口流程正常；
   - 测试 app 已退出，真实 `~/Library/Yime` 未被修改。
 - 结论：在 GitHub 直连受限的网络下，首次启动仍可完成三套方案配置与构建；发布 r4 作为最新版本，r3 标记为历史（已撤回/不推荐）。
+
+## 9. 2.0.0：两行方案菜单、设置持久化与 Chromium/Electron 兼容（2026-12-29）
+
+- 测试方式：构建 `build/Build/Products/Release/YiMe.app`，用临时用户目录（`YIME_USER_DIR=/tmp/yime-schema-test*`，复制配置后启动）验证；未用测试写入真实 `~/Library/Yime`。Chromium 宿主用 Microsoft Edge + 本地 textarea 页面，原生对照用 TextEdit、Safari、信息。
+- 两行方案菜单：
+  - Ctrl 加反引号键与 F4 均可打开；打开时清空组合输入/preedit；不再出现 Rime switcher 的「方案菜单」标题，候选面板按两行渲染。
+  - 第一行显示三套方案，当前置顶，其余按最近使用排序；左右移动高亮时第二行缩写同步更新；`↓` 后第一行数字消失、被修改方案前显示 `▾`，第二行展开为 `1 中 → A` 等；空格/数字可切换设置并保持菜单打开；`↑` 折叠回第一行；Esc/再次按热键关闭。
+  - 设置保存：首次修改生成 `schema_settings.json`；修改当前方案立即生效；修改未激活方案不切换当前方案，切到该方案或重启后应用；三套方案分别验证通过。未发现崩溃，真实用户数据和默认配置未被测试改动。
+  - 鼠标点击：第一行/第二行点击逻辑已实现（`SquirrelPanel` 的 schemaMenu 分支 → `view.click` → `schemaMenuClick`）；自动化环境无法向输入法候选面板注入真实点击，列为人工确认项。
+- 导航：
+  - 单行候选左右移动、最右展开并前进、最左交给 Rime 行内光标；修复 `soft_cursor` 值未变仍调用导致的高亮重置。
+  - 展开网格支持行末→下一行首、行首→上一行末、上下滚动、首行第一个再按左折叠；数字与鼠标全局索引映射正常。
+- Chromium/Electron 兼容：
+  - 修复前在 Edge 的 textarea 中打开菜单按 `→`，菜单高亮移动的同时 selection 从 5 变 6（复现用户报告的 DSH 现象）。
+  - 修复后同一测试：菜单打开期间方向键不再移动宿主选区，Esc 关闭后 selection 仍保持原值，文本内容不变。
+  - 检测结果：`com.deepseek.dsh`、`com.microsoft.edgemac` → 需要占位；`com.apple.TextEdit`、`com.apple.Safari`、`com.apple.MobileSMS` → 不需要。TextEdit 打开菜单不插入 U+200B；仅在 Electron/Chromium 宿主使用 marked text 占位，并在关闭/切换时清除。
+- 标签与配置：
+  - `double_pinyin_flypy`、`rime_ice` 的 `search_single_char` 两态在菜单中显示 `词 / 单`；旧配置「正常/单字」自动映射；本机 custom/schema 与仓库 seed 中 `states` 已实际改为 `["词", "单"]`，`build/` 编译后的 schema 已验证。
+  - 三套方案默认值：flypy 中/简/字；double_pinyin_flypy 中/简/单；rime_ice 中/简/词。删除 `schema_settings.json` 并重启后按默认值运行。
+  - 种子 `double_pinyin_flypy.custom.yaml` 权限从 600 修复为 644，安装后 `/Library/Input Methods/YiMe.app/Contents/Resources/YimeSeed` 可读。
+- 结论：上述自动化与复现测试通过；鼠标点击为唯一未由自动化验证的路径（需人工确认）。
+
+## 10. 2.0.0 打包、资产与安装校验（2026-12-29）
+
+- 版本来源：
+  - `./scripts/build.sh` 成功，构建出的 `YiMe.app/Contents/Info.plist` 中 `CFBundleIdentifier = com.quyue.inputmethod.yime`、`CFBundleVersion = 2.0.0`；
+  - `pkgutil --expand package/YiMe.pkg` 后 `PackageInfo` 显示 `version="2.0.0"`、bundle `CFBundleVersion="2.0.0"`；
+  - 安装后 `pkgutil --pkg-info com.quyue.inputmethod.yime` 的 receipt 为 `version: 2.0.0`，`/Library/Input Methods/YiMe.app/Contents/Info.plist` 的 `CFBundleVersion` 为 `2.0.0`。
+- 安装与运行：
+  - 用 `installer -pkg release/YiMe-yime-2.0.0-macos-arm64.pkg -target /` 安装成功（退出码 0，安装器提示需重新登录以刷新输入法缓存）；
+  - 安装后可执行文件 SHA-256 为 `06740ff27864a10e3e374dfdd1a48c792dde118be281835df9340d6201e67a9b`，与构建产物一致；
+  - 手动启动 `/Library/Input Methods/YiMe.app/Contents/MacOS/YiMe` 后进程运行（PID 80683，2026-12-29 12:57:21），输入源仍为 `com.quyue.inputmethod.yime.Hans`；
+  - 已安装的 `YimeSeed` 中，版本参数为 `?v=yime-2.0.0`，`double_pinyin_flypy.custom.yaml` 权限为 644（普通用户可读），`rime_ice` / `double_pinyin_flypy` 的 schema 与 custom 中的 `search_single_char` 均为 `词 / 单`。
+- 真实用户数据：
+  - `~/Library/Yime/schema_settings.json` 仍不存在，三套方案按默认值运行；
+  - 本机 `double_pinyin_flypy` / `rime_ice` 的 custom 与 schema 中旧标签已替换为 `词 / 单`，未修改用户词库；
+  - 已同步本机 `~/Library/Yime/scripts/update-rime-ice.sh` 的数据包缓存参数为 `?v=yime-2.0.0`。
+- 发布资产：
+  - `YiMe-yime-2.0.0-macos-arm64.pkg`：28 MB，SHA-256 `0701bfcf6566b3dfa8426542e8822cec1e0f29482aa0781f0234cc4bef52ee9f`；
+  - `YiMe-data.zip`：1.5 MB（内容未变），SHA-256 `fe4df0e64bcca4a32665de980b7f1d78d2e7788fb316dd3badb5f6ce490ea100`。
+- 结论：2.0.0 的应用、pkg、种子与安装后回执版本一致；安装包和运行环境校验通过。

@@ -9,7 +9,7 @@ YiMe（中文名：**岳明输入法**）是**专门为小鹤输入法服务的 
 - 独立数据目录 `~/Library/Yime`，与官方鼠须管 `/Library/Input Methods/Squirrel.app`、`~/Library/Rime` 完全隔离；
 - 无 Sparkle、无自动更新，是否更新完全由你决定。
 
-**当前版本**：`yime-1.1.2-r4`（版本标签规则：`yime-<上游版本>-rN`，上游基线 Squirrel 1.1.2）。
+**当前版本**：`yime-2.0.0`（YiMe 2.0 大版本；基于上游 Squirrel 1.1.2。早期版本采用 `yime-<上游版本>-rN`，自 2.0.0 起采用独立语义化版本，tag 为 `yime-<版本>`）。
 
 ### 三种输入方案
 
@@ -22,16 +22,37 @@ YiMe（中文名：**岳明输入法**）是**专门为小鹤输入法服务的 
 
 ## 功能
 
+### 两行方案菜单与按方案设置
+
+按 **Ctrl 加反引号键**（数字 1 左边那个键）或 **F4** 打开 YiMe 自绘的两行方案菜单（打开时会先清掉当前组合输入）：
+
+- **第一行**：所有已安装方案；当前方案置顶，其余按最近使用排序。`← / →` 移动高亮，第二行同步显示当前高亮方案的设置缩写。
+- **第二行（折叠）**：例如 `中 / 简 / 字`、`中 / 简 / 单`、`中 / 简 / 词`。按 `↓` 进入设置行并展开为 `1 中 → A`、`2 简 → 繁`、`3 单 → 词` 等；第一行数字隐藏，被修改方案前显示 `▾`。
+- 第一行按空格、回车、数字键或鼠标点击：切换方案并关闭菜单。
+- 第二行按 `← / →` 选择设置项，按空格、回车、数字键或鼠标点击切换，菜单保持打开；按 `↑` 回到第一行并折叠；按 `Esc` 关闭。
+
+三套方案的默认设置：
+
+| 方案 | 默认折叠显示 | 展开设置项 |
+|---|---|---|
+| 小鹤音形（`flypy`） | `中 / 简 / 字` | `中 → A`、`简 → 繁`、`字 → 码` |
+| 小鹤双拼（`double_pinyin_flypy`） | `中 / 简 / 单` | `中 → A`、`简 → 繁`、`单 → 词` |
+| 雾凇拼音（`rime_ice`） | `中 / 简 / 词` | `中 → A`、`简 → 繁`、`词 → 单` |
+
+- 设置按方案保存到 `~/Library/Yime/schema_settings.json`（首次修改设置时创建）；修改当前方案立即生效，修改未激活方案只保存，切换到该方案或重启后应用。删除该文件可让全部方案恢复默认值。
+- `search_single_char` 的两种状态统一显示为 `词 / 单`；旧配置里的 `正常 / 单字` 会在菜单中自动映射显示。
+- 在 Electron / Chromium 宿主（如 DeepSeek Harness、Edge）中，菜单打开期间会临时使用零宽标记文本并吞掉方向键的 responder command，避免方向键同时移动外部光标；信息、Safari、文本编辑等原生应用不受影响。
+
 ### 小鹤音形（`flypy`）
 
 - **行内首选 + 隐藏首候选**：第 0 页隐藏候选窗第一项并**重新从 1 编号**。
   - 输入 `d`（候选 的/打）：行内显示「的」，候选窗显示「1 打」；按 `1` 或鼠标点「1 打」上屏「打」；
   - 输入 `ni`（只有一个候选 你）：行内显示「你」，**整个候选窗隐藏**；
   - 只在候选窗第一页生效，翻页后正常。
-- **方案菜单「字 / 码」**（按 `Ctrl + ~` 或 `F4` 打开方案菜单，折叠项显示 `中／简／字`，展开可选 `字→码`）：
+- **方案菜单「字 / 码」**（按 Ctrl 加反引号键或 F4 打开两行方案菜单；折叠显示 `中 / 简 / 字`，展开设置项为 `字 → 码`）：
   - **字（默认）**：行内首选 + 候选窗隐藏首项并从 1 编号，即上面的 YiMe 模式；
   - **码**：编码行内（如 `d` 显示 `d`）+ 候选窗正常（如「1 的」「2 打」），即鼠须管默认音形模式；
-  - 切换立即生效，重新加载方案时默认回到「字」。
+  - 切换立即生效；设置按方案保存，未保存过设置时默认回到「字」。
 - **`` ` `` 补全码/万能键自动按「码」显示**：输入中含 `` ` `` 时，即使当前在「字」模式，也临时按「码」模式处理——行内显示原始编码（如 ``d` ``、``ni` ``、``d`bu``），候选窗正常显示全部候选（不隐藏首项、不重新编号）；提交/清空/删除 `` ` `` 后恢复「字」模式。
 
 对应配置（`~/Library/Yime/flypy.custom.yaml`）：
@@ -53,9 +74,10 @@ patch:
 - `flypy` 在「字」模式下展开时仍遵循隐藏首项规则（首候选已在行内显示，网格从第二候选起、从 1 编号）；在「码」模式或输入含 `` ` `` 时显示全部候选；
 - 单行候选时按 `↓` 展开为 **4 行 × 5 列**视口（最多 20 个候选，不足不补空位）；
 - 高亮行显示 `1–5` 编号，其他行不显示编号；
-- 展开后：
-  - `↓ / ↑`：逐行移动高亮；到最底行再按 `↓`，内容整体上移一行并露出新行；到候选第一行再按 `↑`，折叠回单行；
-  - `← / →`：在同一行内左右移动高亮；
+- 单行与展开后的键盘/鼠标操作：
+  - 单行且行内光标在编码末尾时，`← / →` 在候选间移动；最左再按 `←` 交给 Rime 按音节回退行内光标；最右再按 `→` 展开并前进到下一个候选；
+  - `↓ / ↑`：展开后逐行移动高亮；到可见区域边缘继续按会滚动候选表；在首行顶部再按 `↑` 折叠回单行；
+  - 展开后 `← / →` 按整张候选表顺序前后移动：行末接到下一行首，行首接到上一行末；在第一行第一个再按 `←` 折叠回单行；
   - 数字键 `1–5`：选中高亮行对应列；
   - 鼠标点击任意可见候选：直接选中；
   - 输入字母/退格/空格/Esc 等：按 Rime 语义处理并刷新或收起；切换方案/清空输入也会折叠；
@@ -131,13 +153,13 @@ RIME_DIR="$HOME/Library/Yime" bash ~/Library/Yime/scripts/update-rime-ice.sh --a
 当前 Release 提供 **Apple Silicon（arm64 / M 系列芯片）** 的 `.pkg` 安装包：
 
 - Release 页面：https://github.com/QuYue/YiMe/releases/latest
-- 附件：`YiMe-yime-1.1.2-r4-macos-arm64.pkg`（约 28 MB）和对应的 `.sha256` 校验文件；首次启动还会自动下载 `YiMe-data.zip`（约 1.5MB）与雾凇词库（约 15MB）；
-- 校验（可选）：下载后执行 `shasum -a 256 YiMe-yime-1.1.2-r4-macos-arm64.pkg`，与`.sha256`/Release 说明中的值比对；
+- 附件：`YiMe-yime-2.0.0-macos-arm64.pkg`（约 28 MB）和对应的 `.sha256` 校验文件；首次启动还会自动下载 `YiMe-data.zip`（约 1.5MB）与雾凇词库（约 15MB）；
+- 校验（可选）：下载后执行 `shasum -a 256 YiMe-yime-2.0.0-macos-arm64.pkg`，与 `.sha256`/Release 说明中的值比对；
 - 安装：双击 `.pkg` → 输入管理员密码；会安装到 `/Library/Input Methods/YiMe.app` 并自动注册/启用输入源；随后从菜单栏输入法菜单选择 YiMe；
 - **首次启动**：安装包自带三套方案的配置种子（不含大词库/用户词频/个人词库）；首次选择 YiMe 时会显示进度窗口，自动下载小鹤音形数据（`YiMe-data.zip`，jsDelivr CDN / GitHub 镜像回退）与雾凇词库（`full.zip`，南京大学镜像），完成后自动部署，直接得到三个输入方案。后续更新可右键「更新词库…」；
 - **Gatekeeper 提示**：当前安装包为 ad-hoc 签名、**没有 Developer ID 签名和 Apple 公证**。若系统提示“无法打开”或“未验证的开发者”，可：
   - 在 Finder 中右键 `.pkg` → 打开；或
-  - 在终端执行 `xattr -dr com.apple.quarantine ~/Downloads/YiMe-yime-1.1.2-r4-macos-arm64.pkg` 后再双击；
+  - 在终端执行 `xattr -dr com.apple.quarantine ~/Downloads/YiMe-yime-2.0.0-macos-arm64.pkg` 后再双击；
   - 必要时到「系统设置 → 隐私与安全性」允许打开。
 - 首次安装/覆盖安装后，若某些已打开的应用里按键无反应，请重启该应用或注销重新登录（IMK 端点缓存）。
 - **架构**：当前 Release 安装包仅支持 arm64（Apple Silicon）；未提供 Intel/x86_64 安装包，其他架构需从源码构建。
@@ -171,7 +193,7 @@ rm -f package/YiMe.pkg && make package
 ./scripts/make_data_package.sh
 
 # 发布时需要上传到 Release 的两个文件：
-#   package/YiMe.pkg                → YiMe-yime-<版本>-macos-arm64.pkg
+#   package/YiMe.pkg                → YiMe-yime-<版本>-macos-arm64.pkg（例如 YiMe-yime-2.0.0-macos-arm64.pkg）
 #   package/YiMe-data.zip           → YiMe-data.zip （请保持这个固定文件名）
 ```
 
@@ -291,6 +313,7 @@ sudo rm -rf "/Library/Input Methods/YiMe.app"
 新增主要逻辑：
 
 - 小鹤音形隐藏首候选、方案菜单 `字/码`：`SquirrelTheme.swift`、`SquirrelPanel.swift`、`SquirrelInputController.swift`；
+- 两行方案菜单、按方案设置保存、DSH/Electron 方向键兼容：`SquirrelInputController.swift`、`SquirrelConfig.swift`、`SquirrelPanel.swift`；
 - 双拼/全拼展开候选框：`SquirrelInputController.swift`、`SquirrelPanel.swift`；
 - 右键菜单「更新词库…」与进度窗口：`SquirrelInputController.swift`、`SquirrelApplicationDelegate.swift`、`Localizable.xcstrings`；
 - 中文名本地化：`InfoPlist.xcstrings`、`Localizable.xcstrings`。

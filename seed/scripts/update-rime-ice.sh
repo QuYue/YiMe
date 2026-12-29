@@ -16,7 +16,7 @@ if [[ -n "$DATA_URL_OVERRIDE" ]]; then
   DATA_URLS=("$DATA_URL_OVERRIDE")
 else
   DATA_URLS=(
-    "https://cdn.jsdelivr.net/gh/QuYue/YiMe@yime/dist/YiMe-data.zip?v=yime-1.1.2-r4"
+    "https://cdn.jsdelivr.net/gh/QuYue/YiMe@yime/dist/YiMe-data.zip?v=yime-2.0.0"
     "https://ghproxy.net/https://github.com/QuYue/YiMe/releases/latest/download/YiMe-data.zip"
     "https://github.com/QuYue/YiMe/releases/latest/download/YiMe-data.zip"
   )
